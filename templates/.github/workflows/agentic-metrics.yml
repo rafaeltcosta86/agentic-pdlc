@@ -401,6 +401,20 @@ jobs:
               }
             }
 
+            // Sample for the PM: up to 3 PRs merged this week without PM sign-off, to read after the fact.
+            {
+              const unsigned = weekMerged.filter(pr => !(pr.labels || []).some(l => l.name === 'human-approved'));
+              const sample = unsigned.map(pr => [Math.random(), pr]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
+              if (sample.length > 0) {
+                signals.push({
+                  level: 'neutral',
+                  emoji: '🔵',
+                  title: `**Leitura da semana: ${sample.length} PR${sample.length > 1 ? 's' : ''} mesclado${sample.length > 1 ? 's' : ''} sem sua revisão**`,
+                  body: `${sample.map(pr => `#${pr.number} ${pr.title}`).join('\n')}\n→ Leia depois do merge. O que você achar que deveria ter bloqueado vira regra no \`REVIEW.md\`.`
+                });
+              }
+            }
+
             // 4. Unlinked PRs: merged without Closes/Fixes #N
             const unlinkRe = /(?:closes?|fixes?|resolves?)\s+#\d+/i;
             const unlinked = weekMerged.filter(pr => !unlinkRe.test(pr.body || ''));

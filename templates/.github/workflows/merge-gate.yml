@@ -1,0 +1,78 @@
+name: Merge Gate
+
+# Decides whether a PR needs the PM before merging, and turns on auto-merge when it does not.
+# The PM signs off with the `human-approved` label on the PR (a label, because in solo projects
+# the PR author and the PM are the same account, and GitHub does not let authors approve).
+# PM sign-off is needed when a linked issue has `risk:high`, or the PR touches a CODEOWNERS path.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+
+jobs:
+  merge-gate:
+    name: Merge Gate
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+    steps:
+      - name: Decide and enable auto-merge
+        uses: actions/github-script@v8
+        with:
+          # A merge made with GITHUB_TOKEN does not trigger push workflows (e.g. deploy on main),
+          # so PROJECT_TOKEN is preferred when it exists.
+          github-token: ${{ env.PROJECT_TOKEN != '' && env.PROJECT_TOKEN || secrets.GITHUB_TOKEN }}
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const prLabels = pr.labels.map(l => l.name);
+            const reasons = [];
+
+            const nums = [...new Set([...(pr.body || '').matchAll(/(?:closes?|fixes?|resolves?)\s+#(\d+)/gi)].map(m => parseInt(m[1])))];
+            for (const n of nums) {
+              try {
+                const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: n });
+                if (issue.labels.some(l => l.name === 'risk:high')) reasons.push(`issue #${n} is \`risk:high\``);
+              } catch { reasons.push(`could not read issue #${n}`); }
+            }
+
+            // CODEOWNERS paths (simple patterns: directories, files, and * globs)
+            let patterns = [];
+            for (const p of ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS']) {
+              try {
+                const { data } = await github.rest.repos.getContent({ owner, repo, path: p, ref: pr.base.sha });
+                patterns = Buffer.from(data.content, 'base64').toString('utf8').split('\n')
+                  .map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => l.split(/\s+/)[0]);
+                break;
+              } catch {}
+            }
+            const toRegex = (pat) => {
+              let p = pat.replace(/^\//, '');
+              const dir = p.endsWith('/');
+              const anchored = pat.startsWith('/') || (dir ? p.slice(0, -1) : p).includes('/');
+              p = p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '§').replace(/\*/g, '[^/]*').replace(/§/g, '.*');
+              return new RegExp((anchored ? '^' : '(^|.*/)') + p + (dir ? '' : '(/|$)'));
+            };
+            const regexes = patterns.map(toRegex);
+            const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
+            const protectedFiles = files.map(f => f.filename).filter(f => regexes.some(r => r.test(f)));
+            if (protectedFiles.length > 0) reasons.push(`touches CODEOWNERS paths (${protectedFiles.slice(0, 3).join(', ')}${protectedFiles.length > 3 ? '…' : ''})`);
+
+            if (reasons.length > 0 && !prLabels.includes('human-approved')) {
+              core.setFailed(`PM sign-off needed: ${reasons.join('; ')}. The PM adds the \`human-approved\` label to this PR.`);
+              return;
+            }
+
+            if (pr.draft) { console.log('Draft PR — auto-merge not enabled'); return; }
+            try {
+              await github.graphql(`mutation($id: ID!) {
+                enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH }) { clientMutationId }
+              }`, { id: pr.node_id });
+              console.log('✅ Auto-merge enabled: the PR merges when the required checks pass.');
+            } catch (e) {
+              console.log(`Auto-merge not enabled (${e.message}). Turn on "Allow auto-merge" in Settings → General and protect the default branch with required checks, or merge manually.`);
+            }

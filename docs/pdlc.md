@@ -82,6 +82,9 @@ Format: *"Option X"* or *"Go with B"* or *"Approved — proceed with option X."*
 You add the `spec:approved` label to the issue after reviewing the technical spec in the body.
 This triggers the implementation agent via `agent-trigger.yml`.
 
+**Gate 3 — PM (PR), only when needed:**
+Agent reviewers (Review Verifier, QA Agent, CodeRabbit) run on every PR. `merge-gate.yml` asks for your `human-approved` label on the PR only when a linked issue is `risk:high` or the PR touches a `CODEOWNERS` path. Otherwise it turns on auto-merge, and the PR merges when the required checks pass.
+
 ## Shortcuts by Type
 
 The `type:*` label is the authoritative signal — set automatically by the agent via type inference (see `adapters/claude-code/skill.md`). Title prefixes (`🔧 TASK:`, `👤 US:`) are hints for humans; the label drives the flow.

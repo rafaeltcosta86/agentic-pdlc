@@ -8,6 +8,7 @@ This project uses automated agents beyond the spec gate:
 | Implementation Agent (Jules or custom) | Implements spec after `spec:approved` | `agent-trigger.yml` |
 | QA Agent | Verifies PR against ACs via GitHub Models | `project-automation.yml` Variant B |
 | Sentinel | Architecture audit via Gemini Code Assist CI | `architecture-violation` label |
+| Merge Gate | Asks for the PM's `human-approved` only for `risk:high` or `CODEOWNERS` paths; otherwise turns on auto-merge | `merge-gate.yml` on every PR |
 
 **QA Labels — automation-owned, never apply manually:**
 - `qa:approved` — QA Agent passed; card moves to Code Review
