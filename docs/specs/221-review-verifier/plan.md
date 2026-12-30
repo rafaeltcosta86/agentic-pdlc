@@ -1,0 +1,25 @@
+# Plan — #221 REVIEW.md, verifier and polisher
+
+Approach: option A. One review policy file, a blocking verifier in CI on another model, and a local polisher in a fresh context.
+
+## Files
+- `REVIEW.md`
+- `templates/REVIEW.md`
+- `.github/workflows/review-verifier.yml`
+- `templates/.github/workflows/review-verifier.yml`
+- `adapters/claude-code/agents/polisher.md`
+- `bin/cli.js`
+- `tests/cli.test.js`
+- `AGENTS.md`
+- `templates/full/AGENTS.md`
+- `templates/lite/AGENTS.md`
+- `templates/full/CLAUDE.md`
+- `docs/pdlc.md`
+- `templates/full/docs/pdlc.md`
+
+## Steps
+1. `REVIEW.md` with three lists: blocks, necessary polish, does not count.
+2. `review-verifier.yml` modeled on the QA Agent: GitHub Models, 3 attempts, labels `review:passed` / `review:needs-work` / `infra:review-broken`; `hotfix` reports without blocking.
+3. Polisher subagent: reads only REVIEW.md, spec, plan and diff; one `polish:` commit at most.
+4. CLI installs REVIEW.md and the polisher without overwriting, and creates the three labels.
+5. Adding the verifier to the required checks is left to #222, which sets the final list.
