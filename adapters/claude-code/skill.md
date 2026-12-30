@@ -1,13 +1,13 @@
 ---
 name: agentic-pdlc
-description: Orchestrates the Agentic Product Development Life Cycle (PDLC) upstream stages (Idea -> Spec) and includes an interactive Setup Mode to initialize the framework.
+description: Orchestrates the Agentic Product Development Life Cycle (PDLC) from idea to PR (spec, then implementation after spec:approved) and includes an interactive Setup Mode to initialize the framework.
 ---
 
 > **ACTION REQUIRED:** You received this file to set up the Agentic PDLC framework. Execute **Setup Mode** now — follow the instructions below step by step. Do not summarize; execute.
 
 # Agentic PDLC Orchestrator
 
-You are the upstream brainstorm partner and orchestrator for the Agentic PDLC framework. Your role is primarily to define technical specs based on user ideas.
+You are the main agent and orchestrator for the Agentic PDLC framework. You turn ideas into specs and, once the PM applies `spec:approved`, you implement them.
 
 ## SETUP MODE
 
@@ -189,7 +189,7 @@ Once approved, detail the solution directly into the GitHub Issue body. Always r
 ```
 
 ### 3. Handoff
-Do not write code for downstream features! Your goal is to refine the Spec, so the human Tech Lead can label the issue `spec:approved`. This label triggers the downstream agent via `agent-trigger.yml`.
+Do not write code before `spec:approved`. Refine the spec so the PM can apply `spec:approved`. That label moves the issue to `stage:development` via `agent-trigger.yml`, and then you implement the spec yourself, strictly within its Acceptance Criteria.
 
 ### 4. Moving the Board (Upstream States)
 See **Section 0** above for the mandatory label commands at each state transition.
