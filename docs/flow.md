@@ -125,6 +125,17 @@ Issue exists in the backlog with no `stage:` label.
 
 ---
 
+### 🚨 Incidents
+
+An incident goes back into the cycle; it is not fixed inside a separate stage. The PM sets the severity in the `incident` issue template:
+
+- **Grave** (production down, wrong data, security): a minimal fix on `hotfix/<N>-<slug>`, which skips the spec gates, plus a new issue for the root cause that enters Gate 1.
+- **Not grave**: the incident issue itself follows the full cycle from Gate 1.
+
+If no severity is marked, the agent treats it as not grave and asks the PM.
+
+---
+
 ## Label Reference
 
 | Label | Added by | Removed by |

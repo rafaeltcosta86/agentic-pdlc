@@ -43,6 +43,10 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 8. Run tests: `{{TEST_COMMAND}}`
 9. Create a Pull Request with `Closes #N` in the body.
 
+## Incidents
+
+Issues labeled `type:incident` carry a severity. **Grave**: open a minimal `hotfix/<N>-<slug>` fix only when the PM asks, then open a new issue for the root cause that starts at Gate 1. **Not grave**: run the normal flow from Gate 1. No severity marked: treat as not grave and ask the PM.
+
 ## Spec Format
 
 **Destination: the issue body.** Write spec content using `gh issue edit <N> --body "..."` — not to a file.
