@@ -67,28 +67,38 @@ jobs:
 
           Answer in plain text, no markdown code fences. Line 1: PASS or FAIL. Following lines: one finding per line as \"file:line — problem\", or \"none\"." | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')
 
-          RESPONSE="API_ERROR"
+          printf '{"model":"gpt-4o-mini","messages":[{"role":"user","content":%s}]}' "$PROMPT" > /tmp/request.json
+          OK=false
           for attempt in 1 2 3; do
-            RESULT=$(curl -s -X POST "https://models.github.ai/inference/chat/completions" \
+            STATUS=$(curl -s -o /tmp/response.json -w '%{http_code}' -X POST "https://models.github.ai/inference/chat/completions" \
               -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Content-Type: application/json" \
-              -d "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":${PROMPT}}]}" \
-              -w "\n__HTTP_STATUS__:%{http_code}" --max-time 60 2>/dev/null || true)
-            STATUS=$(echo "$RESULT" | grep -o '__HTTP_STATUS__:[0-9]*' | cut -d: -f2)
-            BODY=$(echo "$RESULT" | sed 's/__HTTP_STATUS__:[0-9]*$//')
+              --data-binary @/tmp/request.json --max-time 60 || echo 000)
             echo "Attempt $attempt: HTTP $STATUS"
-            if [ "$STATUS" = "200" ]; then RESPONSE="$BODY"; break; fi
+            if [ "$STATUS" = "200" ]; then OK=true; break; fi
             [ $attempt -lt 3 ] && sleep 20
           done
 
           unlabel review:passed; unlabel review:needs-work; unlabel infra:review-broken
 
-          if [ "$RESPONSE" = "API_ERROR" ]; then
+          TEXT=""
+          if [ "$OK" = "true" ]; then
+            TEXT=$(python3 -c 'import json,sys
+          try:
+              d=json.load(open("/tmp/response.json"))
+              print(d.get("choices",[{}])[0].get("message",{}).get("content","").strip())
+          except Exception as e:
+              print("", end="")
+              sys.stderr.write("could not parse response: %s\n" % e)
+              sys.stderr.write(open("/tmp/response.json").read()[:300] + "\n")
+          ')
+          fi
+
+          if [ -z "$TEXT" ]; then
             label infra:review-broken
-            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** could not reach GitHub Models. Human review required."
+            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** could not get an answer from GitHub Models. Human review required."
             exit 1
           fi
 
-          TEXT=$(echo "$RESPONSE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("choices",[{}])[0].get("message",{}).get("content","").strip())')
           FIRST=$(echo "$TEXT" | grep -v '^```' | head -1 | tr '[:lower:]' '[:upper:]')
           FINDINGS=$(echo "$TEXT" | grep -v '^```' | tail -n +2)
 
