@@ -147,9 +147,6 @@ const i18n = {
   update_all_ok: t('All agents configured!', 'Todos os agentes configurados!', '¡Todos los agentes configurados!'),
   update_ask_configure: t('Configure missing agents? (Y/n): ', 'Configurar agentes faltantes? (S/n): ', '¿Configurar agentes faltantes? (S/n): '),
   update_skipped: t('Skipped.', 'Pulado.', 'Omitido.'),
-  update_jules_header: t('— Jules (autonomous implementation agent) —', '— Jules (agente de implementação autônomo) —', '— Jules (agente de implementación autónomo) —'),
-  update_jules_ask: t('  Which agent? (a) @google-labs-jules  (b) Other  (c) Skip: ', '  Qual agente? (a) @google-labs-jules  (b) Outro  (c) Pular: ', '  ¿Qué agente? (a) @google-labs-jules  (b) Otro  (c) Omitir: '),
-  update_jules_ask_handle: t('  Agent handle (e.g. @my-agent): ', '  Handle do agente (ex: @meu-agente): ', '  Handle del agente (ej: @mi-agente): '),
   update_qa_header: t('— QA Agent (AC verification via GitHub Models — zero secrets) —', '— QA Agent (verificação de ACs via GitHub Models — zero secrets) —', '— QA Agent (verificación de ACs via GitHub Models — zero secrets) —'),
   update_qa_ask: t('  Activate? Uses GITHUB_TOKEN — no extra secrets needed. (Y/n): ', '  Ativar? Usa GITHUB_TOKEN — nenhum secret extra necessário. (S/n): ', '  ¿Activar? Usa GITHUB_TOKEN — sin secrets adicionales. (S/n): '),
   update_sentinel_header: t('— Sentinel (architecture-violation label → board automation) —', '— Sentinel (label architecture-violation → automação de board) —', '— Sentinel (label architecture-violation → automatización de board) —'),
@@ -207,10 +204,6 @@ const PDLC_LABELS = [
   { name: 'pr:in-review',           color: 'e4e669', description: 'PR awaiting code review' },
   { name: 'pr:approved',            color: '0e8a16', description: 'PR approved, ready for merge' },
   { name: 'architecture-violation', color: 'd93f0b', description: 'Invariant violation detected by CI' },
-];
-
-const JULES_LABELS = [
-  { name: 'jules', color: '5319e7', description: 'Jules AI Agent' },
 ];
 
 const QA_LABELS = [
@@ -796,16 +789,7 @@ async function runFullSetup() {
 // ─── Update Mode helpers ──────────────────────────────────────────────────────
 
 function detectAgentState(dir) {
-  const state = { jules: false, julesHandle: null, qaAgent: false, sentinel: false };
-
-  const atPath = path.join(dir, '.github', 'workflows', 'agent-trigger.yml');
-  if (fs.existsSync(atPath)) {
-    const content = fs.readFileSync(atPath, 'utf8');
-    if (!content.includes('{{AGENT_HANDLE}}') && !content.includes('{{IMPLEMENTATION_AGENT_LABEL}}')) {
-      const match = content.match(/(@[\w-]+)/);
-      if (match) { state.jules = true; state.julesHandle = match[1]; }
-    }
-  }
+  const state = { qaAgent: false, sentinel: false };
 
   const paPath = path.join(dir, '.github', 'workflows', 'project-automation.yml');
   if (fs.existsSync(paPath)) {
@@ -865,15 +849,6 @@ function activateSentinel(paPath) {
   fs.writeFileSync(paPath, content, 'utf8');
 }
 
-function configureJules(atPath, handle, label) {
-  let content = fs.readFileSync(atPath, 'utf8');
-  const name = handle.replace('@', '');
-  content = content.replace(/\{\{IMPLEMENTATION_AGENT_NAME\}\}/g, () => name);
-  content = content.replace(/\{\{IMPLEMENTATION_AGENT_LABEL\}\}/g, () => label);
-  content = content.replace(/\{\{AGENT_HANDLE\}\}/g, () => handle);
-  fs.writeFileSync(atPath, content, 'utf8');
-}
-
 async function runUpdate() {
   const contextPath = path.join(targetDir, '.agentic-pdlc', 'cli-context.json');
   if (!fs.existsSync(contextPath)) {
@@ -896,12 +871,10 @@ async function runUpdate() {
   console.log(`${cyan}  ${i18n.update_title}${reset}`);
   console.log(`${cyan}${sep}${reset}\n`);
 
-  const julesSuffix = state.julesHandle ? ` (${state.julesHandle})` : '';
-  console.log(`  ${state.jules    ? green + '✅' : red + '❌'}  Jules${julesSuffix} — ${state.jules    ? t('configured','configurado','configurado') : t('not configured','não configurado','no configurado')}${reset}`);
   console.log(`  ${state.qaAgent  ? green + '✅' : red + '❌'}  QA Agent — ${state.qaAgent  ? t('active (Variant B)','ativo (Variant B)','activo (Variant B)') : t('not active (Variant A)','não ativo (Variant A)','no activo (Variant A)')}${reset}`);
   console.log(`  ${state.sentinel ? green + '✅' : red + '❌'}  Sentinel — ${state.sentinel ? t('active','ativo','activo') : t('not configured','não configurado','no configurado')}${reset}`);
 
-  if (state.jules && state.qaAgent && state.sentinel) {
+  if (state.qaAgent && state.sentinel) {
     console.log(`\n${green}${i18n.update_all_ok}${reset}\n`);
     rl.close();
     return;
@@ -922,26 +895,7 @@ async function runUpdate() {
     console.warn(`${yellow}${i18n.repo_context_missing}${reset}`);
   }
   const paPath = path.join(targetDir, '.github', 'workflows', 'project-automation.yml');
-  const atPath = path.join(targetDir, '.github', 'workflows', 'agent-trigger.yml');
   const results = [];
-
-  if (!state.jules && fs.existsSync(atPath)) {
-    console.log(`\n${cyan}${i18n.update_jules_header}${reset}`);
-    const choice = (await askQuestion(i18n.update_jules_ask)).trim().toLowerCase();
-    if (choice === 'a' || choice === '') {
-      if (repo) createLabelsForRepo(JULES_LABELS, repo);
-      configureJules(atPath, '@google-labs-jules', 'jules');
-      results.push(t('✅  Jules configured (@google-labs-jules)', '✅  Jules configurado (@google-labs-jules)', '✅  Jules configurado (@google-labs-jules)'));
-    } else if (choice === 'b') {
-      const handle = (await askQuestion(i18n.update_jules_ask_handle)).trim();
-      const labelName = handle.replace('@', '').toLowerCase();
-      if (repo) createLabelsForRepo([{ name: labelName, color: '5319e7', description: `${handle} AI Agent` }], repo);
-      configureJules(atPath, handle, labelName);
-      results.push(t(`✅  Agent configured (${handle})`, `✅  Agente configurado (${handle})`, `✅  Agente configurado (${handle})`));
-    } else {
-      results.push(t('⏭  Jules — skipped', '⏭  Jules — pulado', '⏭  Jules — omitido'));
-    }
-  }
 
   if (!state.qaAgent && fs.existsSync(paPath)) {
     console.log(`\n${cyan}${i18n.update_qa_header}${reset}`);

@@ -1,7 +1,7 @@
 # {{PROJECT_NAME}} — AI Agent Instructions
 
 This template is the contract between the project and any external AI agent 
-(Claude Code, Cursor, Copilot, Jules, Codex, Sweep, etc.). Read this before committing any change.
+(Claude Code, Cursor, Copilot, Gemini CLI, Codex, etc.). Read this before committing any change.
 
 ## Project Overview
 
@@ -94,7 +94,7 @@ planning session does NOT count as confirmation.
 
 MUST NOT add `spec:approved` or `stage:development` — these represent final
 human approval or automation output. Adding them manually triggers irreversible
-automation (Jules dispatch, board move).
+automation (stage:development, board move).
 
 MUST NOT manually add `stage:approval` except via the pre-spec'd exception
 below. In the standard flow, `stage:approval` is set after you write a complete
@@ -131,7 +131,7 @@ If `spec:approved` is not present — stop. Go back to the issue, complete the s
 
 ## Pipeline Updates
 
-To add or configure optional agents (Jules, QA Agent, Sentinel) at any time:
+To add or configure optional agents (QA Agent, Sentinel) at any time:
 
 ```bash
 npx create-agentic-pdlc --update
@@ -146,7 +146,7 @@ Run this when the user says anything like "update the pipeline", "update the boa
 - Never implement beyond the immediate scope of the issue.
 - Never create future-proofing abstractions for hypothetical features.
 - The agent MUST NOT apply these labels under any circumstances (PM only):
-  - `spec:approved`: triggers Jules dispatch + board move to Development.
+  - `spec:approved`: moves the issue to `stage:development` and the card to Development.
   - `qa:approved`: triggers board move to Code Review.
   - `qa:needs-work`: signals the PR requires changes and halts the flow.
 - Never add or remove stage:* labels manually, except: `stage:brainstorming` as the initial label when starting work, or `stage:approval` directly when applying the pre-spec'd exception. All other stage transitions are owned by GitHub Actions automation and the PM.

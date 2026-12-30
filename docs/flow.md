@@ -23,7 +23,7 @@ stateDiagram-v2
 | **PM** (human) | Selects issues for the sprint, approves brainstorm (Gate 1), approves spec (Gate 2) |
 | **TL / Reviewer** (human) | Co-approves spec for technical decisions (Gate 2), reviews and approves the PR (Gate 3) |
 | **Claude** | Brainstorming (context reading + approaches), spec writing — acts on PM instruction via chat or via upstream label |
-| **Implementation Agent** | Implementation, running tests, opening the PR |
+| **Claude (main agent)** | Also implements the spec after Gate 2: code, tests and the PR |
 | **Workflow** | All label swaps and card movements — the source of truth for board state |
 
 > **Principle:** Every board transition must be triggered by a GitHub event (label, PR, review) processed by a workflow. Agents must never be responsible for moving cards.
@@ -78,8 +78,7 @@ Issue exists in the backlog with no `stage:` label.
 **Workflow:** `agent-trigger.yml` detects `spec:approved` →
 1. Removes `stage:approval`
 2. Adds `stage:development`
-3. Adds specific agent label (e.g., `jules`)
-4. Posts a structured comment with implementation instructions for the Agent
+3. Moves the card to Development
 
 **Workflow:** `project-automation.yml` moves card to Development.
 
@@ -87,7 +86,7 @@ Issue exists in the backlog with no `stage:` label.
 
 ### ⚙️ Development
 
-**Who works:** Implementation Agent implements the spec strictly within the Acceptance Criteria.
+**Who works:** The same agent that wrote the spec implements it, strictly within the Acceptance Criteria.
 
 **When done:** Agent adds `stage:testing` before running tests.
 
@@ -135,7 +134,6 @@ Issue exists in the backlog with no `stage:` label.
 | `stage:development` | `agent-trigger.yml` | Impl. Agent |
 | `stage:testing` | Impl. Agent | `project-automation.yml` (on PR open) |
 | `spec:approved` | PM (human) | — |
-| `agent_label` (e.g. `jules`, `sweep`) | `agent-trigger.yml` | — |
 | `pr:in-review` | `project-automation.yml` | `project-automation.yml` |
 | `pr:approved` | `project-automation.yml` | — |
 
