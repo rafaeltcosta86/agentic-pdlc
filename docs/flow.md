@@ -9,8 +9,7 @@ stateDiagram-v2
     Brainstorming --> Detailing : Gate 1 (PM)
     Detailing --> Approval : stage:approval
     Approval --> Development : Gate 2 (spec:approved)
-    Development --> Testing : stage:testing
-    Testing --> CodeReview : PR Opened
+    Development --> CodeReview : PR opened (tests green)
     CodeReview --> Production : Gate 3 (PR Merged)
 ```
 
@@ -85,21 +84,13 @@ Issue exists in the backlog with no `stage:` label.
 
 ---
 
-### ⚙️ Development
+### ⚙️ Development (build + tests)
 
 **Who works:** Implementation Agent implements the spec strictly within the Acceptance Criteria.
 
-**When done:** Agent adds `stage:testing` before running tests.
+**Tests are part of the build loop:** the agent runs the test suite and typecheck as it works. There is no separate Testing stage or `stage:testing` label.
 
-**Workflow:** `project-automation.yml` moves card to Testing.
-
----
-
-### 🧪 Testing
-
-**Who works:** Agent runs the test suite (`vitest run` + `typecheck`).
-
-**When tests pass:** Agent opens a PR with `Closes #N` in the body.
+**When tests pass:** Agent opens a PR with `Closes #N` in the body and the test evidence in the description.
 
 **Workflow:** `project-automation.yml` detects PR opened → moves linked issue to Code Review, adds `pr:in-review` label to the PR.
 
@@ -132,8 +123,7 @@ Issue exists in the backlog with no `stage:` label.
 | `stage:brainstorming` | Claude | `upstream-gate.yml` |
 | `stage:detailing` | `upstream-gate.yml` | Claude |
 | `stage:approval` | Claude | `agent-trigger.yml` |
-| `stage:development` | `agent-trigger.yml` | Impl. Agent |
-| `stage:testing` | Impl. Agent | `project-automation.yml` (on PR open) |
+| `stage:development` | `agent-trigger.yml` | `project-automation.yml` (on PR open or issue close) |
 | `spec:approved` | PM (human) | — |
 | `agent_label` (e.g. `jules`, `sweep`) | `agent-trigger.yml` | — |
 | `pr:in-review` | `project-automation.yml` | `project-automation.yml` |
@@ -158,3 +148,5 @@ Implementation agents often monitor issue comments and can act on informal instr
 **Mitigation:** The effective code quality gate is Gate 3 (PR review + mandatory CI). Never comment directly on issues to instruct the agent outside the `spec:approved` flow.
 
 See [issue #11](https://github.com/rafaeltcosta86/agentic-pdlc/issues/11) for full context.
+
+> **Legacy label:** `stage:testing` is no longer applied. Workflows still accept it so issues in older installs keep moving.
