@@ -35,6 +35,8 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 3. Read the issue entirely — understand its type (US/BUG/TASK/SPIKE) and the Acceptance Criteria.
 4. Read `docs/pdlc.md` — understand the PDLC and the Definition of Done in this project.
 5. Read all files mentioned in the issue's technical context.
+5a. **Spec snapshot**: the first commit of the branch copies the approved spec to `docs/specs/<N>-<slug>/spec.md` (`gh issue view <N> --json body --jq .body`). Solo projects keep the intent (problem, options, chosen option) as a section at the top of the same file.
+5b. **Plan**: the second commit adds `docs/specs/<N>-<slug>/plan.md`, before any code, with a `## Files` section listing every file you will change (tests included). If the issue has `risk:high`, stop here and ask the PM to review the plan.
 6. Implement the **minimum viable change** that satisfies the ACs — do not refactor beyond scope.
 7. Run tests: `echo "No tests/build needed."`
 8. Run typecheck: `echo "No typecheck needed."`

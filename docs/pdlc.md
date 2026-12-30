@@ -113,4 +113,5 @@ An issue is truly done when:
 - [ ] Tests passing: `echo "No tests/build needed."`
 - [ ] No invariant violations (CI green)
 - [ ] Associated PR explicitly contains `Closes #N`
+- [ ] PR carries `docs/specs/<N>-<slug>/spec.md` and `plan.md` (checked by `Spec Snapshot`)
 - [ ] Basic manual smoke test executed after deploy (when applicable)

@@ -199,5 +199,12 @@ Once approved, detail the solution directly into the GitHub Issue body. Always r
 ### 3. Handoff
 Do not write code for downstream features! Your goal is to refine the Spec, so the human Tech Lead can label the issue `spec:approved`. This label triggers the downstream agent via `agent-trigger.yml`.
 
+### 3.1 Starting the Build (after `spec:approved`)
+
+1. Branch `feat/<N>-<slug>` from `main`.
+2. First commit: `docs/specs/<N>-<slug>/spec.md`, a copy of the issue body.
+3. Second commit: `docs/specs/<N>-<slug>/plan.md` with `## Files` listing every file you will change. With `risk:high`, stop and ask the PM to review the plan.
+4. Implement, run tests, open the PR with `Closes #N`. The `Spec Snapshot` check requires both files.
+
 ### 4. Moving the Board (Upstream States)
 See **Section 0** above for the mandatory label commands at each state transition.
