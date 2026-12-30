@@ -72,6 +72,9 @@ REPO         = {{REPO_OWNER}}/{{REPO_NAME}}
 | `spec:approved` | Issue | Green | Gate 2 — agent is cleared to implement |
 | `pr:in-review` | PR | Yellow | Awaiting code review |
 | `pr:approved` | PR | Green | Code review approved |
+| `review:passed` | PR | Green | Review Verifier found nothing blocking |
+| `review:needs-work` | PR | Red | Review Verifier found a blocking problem (see `REVIEW.md`) |
+| `infra:review-broken` | PR | Orange | Review Verifier could not run — human review required |
 | `qa:approved` | PR | Green | QA Agent passed — AC coverage verified |
 | `qa:needs-work` | PR | Red | QA Agent failed — PR needs changes |
 | `infra:qa-broken` | PR | Orange | QA Agent error — manual review required |

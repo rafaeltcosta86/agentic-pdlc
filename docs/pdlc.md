@@ -67,6 +67,9 @@ REPO         = {{REPO_OWNER}}/{{REPO_NAME}}
 | `spec:approved` | Issue | Green | Gate 2 — agent is cleared to implement |
 | `pr:in-review` | PR | Yellow | Awaiting code review |
 | `pr:approved` | PR | Green | Code review approved |
+| `review:passed` | PR | Green | Review Verifier found nothing blocking |
+| `review:needs-work` | PR | Red | Review Verifier found a blocking problem (see `REVIEW.md`) |
+| `infra:review-broken` | PR | Orange | Review Verifier could not run — human review required |
 | `type:feature` | Issue | Blue | New feature or behavioral change — full flow |
 | `type:task` | Issue | Yellow | Operational/non-functional change — full flow |
 | `type:bug` | Issue | Red | Something broken — full flow |

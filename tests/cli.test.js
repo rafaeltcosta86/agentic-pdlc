@@ -272,3 +272,22 @@ describe('linkProjectToRepository', () => {
     assert.ok(logs.some(l => l.includes('Manual:')), 'expected manual steps');
   });
 });
+
+describe('installReviewKit', () => {
+  const { installReviewKit } = require('../bin/cli.js');
+  const source = path.join(__dirname, '..');
+
+  it('installs REVIEW.md and the polisher subagent', () => {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'review-kit-'));
+    installReviewKit(source, target);
+    assert.ok(fs.readFileSync(path.join(target, 'REVIEW.md'), 'utf8').includes('## Blocks the merge'));
+    assert.ok(fs.readFileSync(path.join(target, '.claude', 'agents', 'polisher.md'), 'utf8').includes('name: polisher'));
+  });
+
+  it('never overwrites an existing REVIEW.md', () => {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'review-kit-'));
+    fs.writeFileSync(path.join(target, 'REVIEW.md'), 'mine');
+    installReviewKit(source, target);
+    assert.equal(fs.readFileSync(path.join(target, 'REVIEW.md'), 'utf8'), 'mine');
+  });
+});

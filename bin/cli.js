@@ -207,6 +207,9 @@ const PDLC_LABELS = [
   { name: 'pr:in-review',           color: 'e4e669', description: 'PR awaiting code review' },
   { name: 'pr:approved',            color: '0e8a16', description: 'PR approved, ready for merge' },
   { name: 'architecture-violation', color: 'd93f0b', description: 'Invariant violation detected by CI' },
+  { name: 'review:passed',          color: '0e8a16', description: 'Review Verifier found nothing blocking' },
+  { name: 'review:needs-work',      color: 'd93f0b', description: 'Review Verifier found a blocking problem' },
+  { name: 'infra:review-broken',    color: 'F97316', description: 'Review Verifier failed to run — human review required' },
 ];
 
 const JULES_LABELS = [
@@ -300,6 +303,21 @@ async function checkAndRefreshProjectScope() {
     console.log(`\n${green}✅ Token refreshed. Active scopes: ${scopesAfter.join(', ')}${reset}\n`);
   } else {
     console.log(`\n${green}✅ Token refreshed with 'project' scope.${reset}\n`);
+  }
+}
+
+// REVIEW.md (review policy) and the polisher subagent. Never overwrite the user's copies.
+function installReviewKit(sourceDir, targetDir) {
+  const reviewSrc  = path.join(sourceDir, 'templates', 'REVIEW.md');
+  const reviewDest = path.join(targetDir, 'REVIEW.md');
+  if (fs.existsSync(reviewSrc) && !fs.existsSync(reviewDest)) fs.copyFileSync(reviewSrc, reviewDest);
+
+  const polisherSrc  = path.join(sourceDir, 'adapters', 'claude-code', 'agents', 'polisher.md');
+  const polisherDir  = path.join(targetDir, '.claude', 'agents');
+  const polisherDest = path.join(polisherDir, 'polisher.md');
+  if (fs.existsSync(polisherSrc) && !fs.existsSync(polisherDest)) {
+    fs.mkdirSync(polisherDir, { recursive: true });
+    fs.copyFileSync(polisherSrc, polisherDest);
   }
 }
 
@@ -787,6 +805,7 @@ async function runFullSetup() {
   });
 
   installHook(sourceDir, targetDir);
+  installReviewKit(sourceDir, targetDir);
 
   copyAdapterFiles(agentChoice, sourceDir, targetDir);
 
@@ -1005,7 +1024,7 @@ function resolveMode(args) {
 }
 
 // Export for testing
-if (typeof module !== 'undefined') module.exports = { resolveMode, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
+if (typeof module !== 'undefined') module.exports = { resolveMode, installReviewKit, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
 
 // ─── runLiteSetup ─────────────────────────────────────────────────────────────
 
@@ -1039,6 +1058,7 @@ async function runLiteSetup() {
   console.log(`\n${yellow}${i18n.starting_setup}${reset}`);
 
   installHook(sourceDir, targetDir);
+  installReviewKit(sourceDir, targetDir);
 
   console.log(`\n${yellow}${i18n.scaffolding}${reset}`);
   scaffoldLiteTemplates(sourceDir, targetDir);

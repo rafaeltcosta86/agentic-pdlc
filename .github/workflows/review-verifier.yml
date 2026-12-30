@@ -1,0 +1,109 @@
+name: Review Verifier
+
+# A reviewer that did not write the code. It runs on another model (GitHub Models) and
+# blocks only for the items listed under "Blocks the merge" in REVIEW.md.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: write
+  issues: write
+  contents: read
+  models: read
+
+jobs:
+  verify:
+    name: Review Verifier
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify against REVIEW.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -e
+          label() { gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --method POST -f "labels[]=$1" >/dev/null; }
+          unlabel() { gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/$1" >/dev/null 2>&1 || true; }
+          IS_HOTFIX=$(gh pr view "$PR_NUMBER" --json labels --jq '[.labels[].name] | any(. == "hotfix")')
+
+          if [ -f REVIEW.md ]; then
+            POLICY=$(cat REVIEW.md)
+          else
+            POLICY="Blocks the merge: bugs, security problems, acceptance criteria not covered, AGENTS.md invariant violations, missing tests for new behavior."
+            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** REVIEW.md not found — using the default policy."
+          fi
+
+          DIFF=$(git diff "$BASE" "$HEAD" | head -c 12000)
+          TRUNCATED=""
+          [ "$(git diff "$BASE" "$HEAD" | wc -c)" -gt 12000 ] && TRUNCATED=" (diff truncated to 12000 characters)"
+
+          PR_BODY=$(gh pr view "$PR_NUMBER" --json body --jq '.body // ""')
+          SPEC=""
+          for NUM in $(echo "$PR_BODY" | grep -oiE '(Closes?|Fixes?|Resolves?)\s+#[0-9]+' | grep -oE '[0-9]+' || true); do
+            SPEC="${SPEC}
+
+          --- Issue #${NUM} ---
+          $(gh issue view "$NUM" --json body --jq '.body // ""' 2>/dev/null || echo "")"
+          done
+          [ -z "$SPEC" ] && SPEC="No linked issue."
+
+          PROMPT=$(printf '%s' "You are a code reviewer who did not write this change. Judge it only against the review policy below. Report a problem only if it belongs to the section \"Blocks the merge\". Ignore style, taste and anything listed under \"Does not count\".
+
+          REVIEW POLICY:
+          ${POLICY}
+
+          SPEC:
+          ${SPEC}
+
+          DIFF${TRUNCATED}:
+          ${DIFF}
+
+          Answer in plain text, no markdown code fences. Line 1: PASS or FAIL. Following lines: one finding per line as \"file:line — problem\", or \"none\"." | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')
+
+          RESPONSE="API_ERROR"
+          for attempt in 1 2 3; do
+            RESULT=$(curl -s -X POST "https://models.github.ai/inference/chat/completions" \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Content-Type: application/json" \
+              -d "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":${PROMPT}}]}" \
+              -w "\n__HTTP_STATUS__:%{http_code}" --max-time 60 2>/dev/null || true)
+            STATUS=$(echo "$RESULT" | grep -o '__HTTP_STATUS__:[0-9]*' | cut -d: -f2)
+            BODY=$(echo "$RESULT" | sed 's/__HTTP_STATUS__:[0-9]*$//')
+            echo "Attempt $attempt: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then RESPONSE="$BODY"; break; fi
+            [ $attempt -lt 3 ] && sleep 20
+          done
+
+          unlabel review:passed; unlabel review:needs-work; unlabel infra:review-broken
+
+          if [ "$RESPONSE" = "API_ERROR" ]; then
+            label infra:review-broken
+            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** could not reach GitHub Models. Human review required."
+            exit 1
+          fi
+
+          TEXT=$(echo "$RESPONSE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("choices",[{}])[0].get("message",{}).get("content","").strip())')
+          FIRST=$(echo "$TEXT" | grep -v '^```' | head -1 | tr '[:lower:]' '[:upper:]')
+          FINDINGS=$(echo "$TEXT" | grep -v '^```' | tail -n +2)
+
+          if echo "$FIRST" | grep -qw FAIL; then
+            label review:needs-work
+            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** FAIL${TRUNCATED}
+
+          ${FINDINGS}"
+            if [ "$IS_HOTFIX" = "true" ]; then echo "hotfix — findings reported, not blocking"; exit 0; fi
+            exit 1
+          elif echo "$FIRST" | grep -qw PASS; then
+            label review:passed
+            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** PASS${TRUNCATED}"
+          else
+            label infra:review-broken
+            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** could not read the model's answer. Human review required."
+            exit 1
+          fi
