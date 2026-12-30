@@ -49,16 +49,16 @@ Issue exists in the backlog with no `stage:` label.
 **Workflow:** `project-automation.yml` detects `stage:brainstorming` → moves card to Brainstorming.
 
 **⏸ Human gate (Gate 1 — PM):** PM reads the brainstorming comment and selects an approach. This can be done:
-- By commenting on the issue (e.g., "Option A", "Go with B", "approved", "lgtm")
-- By telling Claude in chat
+- By telling Claude in chat (e.g., "Option A", "Go with B") — the usual way
+- By commenting on the issue — then tell Claude in chat to continue, since no workflow reads the comment
 
-**Note on implicit approval:** Selecting one option (e.g., "Option A") counts as implicit approval. The `upstream-gate.yml` detects option-selection patterns in addition to explicit approval words.
+**Note on implicit approval:** Selecting one option (e.g., "Option A") counts as approval. There is no workflow that watches issue comments: until Claude is told about the choice, the card stays in Brainstorming.
 
 ---
 
 ### 📐 Detail Solution ← Gate 1
 
-**Trigger:** `upstream-gate.yml` detects PM approval comment on a `stage:brainstorming` issue → swaps `stage:brainstorming` → `stage:detailing` via `PROJECT_TOKEN`.
+**Trigger:** PM's choice in Gate 1 → Claude swaps `stage:brainstorming` → `stage:detailing` before writing the spec.
 
 **Who works:** Claude rewrites the issue body with:
 1. User story (`As… I want… So that…`)
@@ -129,8 +129,8 @@ Issue exists in the backlog with no `stage:` label.
 
 | Label | Added by | Removed by |
 |-------|----------|------------|
-| `stage:brainstorming` | Claude | `upstream-gate.yml` |
-| `stage:detailing` | `upstream-gate.yml` | Claude |
+| `stage:brainstorming` | Claude | Claude (after Gate 1) |
+| `stage:detailing` | Claude (after Gate 1) | Claude |
 | `stage:approval` | Claude | `agent-trigger.yml` |
 | `stage:development` | `agent-trigger.yml` | Impl. Agent |
 | `stage:testing` | Impl. Agent | `project-automation.yml` (on PR open) |
