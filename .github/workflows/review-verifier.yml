@@ -19,11 +19,11 @@ permissions:
 jobs:
   verify:
     name: Review Verifier
-    # Label events re-run only for `hotfix`; edits re-run only when the body changed.
+    # Label events re-run only for `hotfix`; edits re-run only when a person changed the body (bots like CodeRabbit edit it too).
     if: >-
       (github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'edited') ||
       ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'hotfix') ||
-      (github.event.action == 'edited' && github.event.changes.body != null)
+      (github.event.action == 'edited' && github.event.changes.body != null && github.event.sender.type != 'Bot')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5.0.1
