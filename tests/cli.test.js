@@ -291,3 +291,24 @@ describe('installReviewKit', () => {
     assert.equal(fs.readFileSync(path.join(target, 'REVIEW.md'), 'utf8'), 'mine');
   });
 });
+
+describe('migrateQaAgentToGemini', () => {
+  const { migrateQaAgentToGemini } = require('../bin/cli.js');
+  const wf = (dir) => path.join(dir, '.github', 'workflows', 'qa-agent.yml');
+
+  it('replaces a qa-agent.yml that still calls GitHub Models', () => {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-migrate-'));
+    fs.mkdirSync(path.dirname(wf(target)), { recursive: true });
+    fs.writeFileSync(wf(target), 'curl https://models.github.ai/inference/chat/completions');
+    assert.equal(migrateQaAgentToGemini(target), true);
+    assert.ok(fs.readFileSync(wf(target), 'utf8').includes('GEMINI_API_KEY'));
+  });
+
+  it('leaves any other qa-agent.yml alone', () => {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-migrate-'));
+    fs.mkdirSync(path.dirname(wf(target)), { recursive: true });
+    fs.writeFileSync(wf(target), 'mine');
+    assert.equal(migrateQaAgentToGemini(target), false);
+    assert.equal(fs.readFileSync(wf(target), 'utf8'), 'mine');
+  });
+});

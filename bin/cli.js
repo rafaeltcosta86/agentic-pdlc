@@ -893,6 +893,17 @@ function configureJules(atPath, handle, label) {
   fs.writeFileSync(atPath, content, 'utf8');
 }
 
+// GitHub Models was retired on 2026-07-30. A qa-agent.yml that still calls it can
+// never pass, so --update replaces it with the Gemini template. Returns true if replaced.
+function migrateQaAgentToGemini(dir) {
+  const dest = path.join(dir, '.github', 'workflows', 'qa-agent.yml');
+  const src = path.join(sourceDir, 'templates', '.github', 'workflows', 'qa-agent.yml');
+  if (!fs.existsSync(dest) || !fs.existsSync(src)) return false;
+  if (!fs.readFileSync(dest, 'utf8').includes('models.github.ai')) return false;
+  fs.copyFileSync(src, dest);
+  return true;
+}
+
 async function runUpdate() {
   const contextPath = path.join(targetDir, '.agentic-pdlc', 'cli-context.json');
   if (!fs.existsSync(contextPath)) {
@@ -962,6 +973,14 @@ async function runUpdate() {
     }
   }
 
+  if (migrateQaAgentToGemini(targetDir)) {
+    results.push(t(
+      '✅  qa-agent.yml replaced: GitHub Models was retired, it now uses Gemini (needs the GEMINI_API_KEY repository secret)',
+      '✅  qa-agent.yml substituído: o GitHub Models foi aposentado, agora usa o Gemini (precisa do secret GEMINI_API_KEY no repositório)',
+      '✅  qa-agent.yml reemplazado: GitHub Models fue retirado, ahora usa Gemini (necesita el secret GEMINI_API_KEY del repositorio)'
+    ));
+  }
+
   if (!state.qaAgent && fs.existsSync(paPath)) {
     console.log(`\n${cyan}${i18n.update_qa_header}${reset}`);
     const answer = (await askQuestion(i18n.update_qa_ask)).trim().toLowerCase();
@@ -1024,7 +1043,7 @@ function resolveMode(args) {
 }
 
 // Export for testing
-if (typeof module !== 'undefined') module.exports = { resolveMode, installReviewKit, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
+if (typeof module !== 'undefined') module.exports = { resolveMode, installReviewKit, migrateQaAgentToGemini, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
 
 // ─── runLiteSetup ─────────────────────────────────────────────────────────────
 

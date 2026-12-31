@@ -8,7 +8,13 @@ on:
 
 # One run per PR at a time; a newer commit cancels the older run, so labels match the latest head.
 concurrency:
-  group: review-verifier-${{ github.event.pull_request.number }}
+  # Events the job skips get their own group, so they never cancel a real review.
+  group: >-
+    review-verifier-${{ github.event.pull_request.number }}-${{
+    ((github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'edited') ||
+    ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'hotfix') ||
+    (github.event.action == 'edited' && github.event.changes.body != null && github.event.sender.type != 'Bot'))
+    && 'review' || github.run_id }}
   cancel-in-progress: true
 
 permissions:
