@@ -931,6 +931,15 @@ async function runUpdate() {
   console.log(`  ${state.qaAgent  ? green + '✅' : red + '❌'}  QA Agent — ${state.qaAgent  ? t('active (Variant B)','ativo (Variant B)','activo (Variant B)') : t('not active (Variant A)','não ativo (Variant A)','no activo (Variant A)')}${reset}`);
   console.log(`  ${state.sentinel ? green + '✅' : red + '❌'}  Sentinel — ${state.sentinel ? t('active','ativo','activo') : t('not configured','não configurado','no configurado')}${reset}`);
 
+  // Runs before the early return, so projects with everything configured are migrated too.
+  if (migrateQaAgentToGemini(targetDir)) {
+    console.log(`  ${green}${t(
+      '✅  qa-agent.yml replaced: GitHub Models was retired, it now uses Gemini (needs the GEMINI_API_KEY repository secret)',
+      '✅  qa-agent.yml substituído: o GitHub Models foi aposentado, agora usa o Gemini (precisa do secret GEMINI_API_KEY no repositório)',
+      '✅  qa-agent.yml reemplazado: GitHub Models fue retirado, ahora usa Gemini (necesita el secret GEMINI_API_KEY del repositorio)'
+    )}${reset}`);
+  }
+
   if (state.jules && state.qaAgent && state.sentinel) {
     console.log(`\n${green}${i18n.update_all_ok}${reset}\n`);
     rl.close();
@@ -971,14 +980,6 @@ async function runUpdate() {
     } else {
       results.push(t('⏭  Jules — skipped', '⏭  Jules — pulado', '⏭  Jules — omitido'));
     }
-  }
-
-  if (migrateQaAgentToGemini(targetDir)) {
-    results.push(t(
-      '✅  qa-agent.yml replaced: GitHub Models was retired, it now uses Gemini (needs the GEMINI_API_KEY repository secret)',
-      '✅  qa-agent.yml substituído: o GitHub Models foi aposentado, agora usa o Gemini (precisa do secret GEMINI_API_KEY no repositório)',
-      '✅  qa-agent.yml reemplazado: GitHub Models fue retirado, ahora usa Gemini (necesita el secret GEMINI_API_KEY del repositorio)'
-    ));
   }
 
   if (!state.qaAgent && fs.existsSync(paPath)) {
