@@ -1,6 +1,6 @@
 name: Review Verifier
 
-# A reviewer that did not write the code. It runs on another model (GitHub Models) and
+# A reviewer that did not write the code. It runs on another vendor's model (Gemini) and
 # blocks only for the items listed under "Blocks the merge" in REVIEW.md.
 on:
   pull_request:
@@ -10,7 +10,6 @@ permissions:
   pull-requests: write
   issues: write
   contents: read
-  models: read
 
 jobs:
   verify:
@@ -24,6 +23,8 @@ jobs:
       - name: Verify against REVIEW.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
@@ -67,25 +68,34 @@ jobs:
 
           Answer in plain text, no markdown code fences. Line 1: PASS or FAIL. Following lines: one finding per line as \"file:line — problem\", or \"none\"." | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')
 
-          printf '{"model":"gpt-4o-mini","messages":[{"role":"user","content":%s}]}' "$PROMPT" > /tmp/request.json
+          unlabel review:passed; unlabel review:needs-work; unlabel infra:review-broken
+
+          if [ -z "$GEMINI_API_KEY" ]; then
+            label infra:review-broken
+            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** the \`GEMINI_API_KEY\` secret is not set. Human review required."
+            exit 1
+          fi
+
+          printf '{"contents":[{"role":"user","parts":[{"text":%s}]}],"generationConfig":{"temperature":0}}' "$PROMPT" > /tmp/request.json
           OK=false
           for attempt in 1 2 3; do
-            STATUS=$(curl -s -o /tmp/response.json -w '%{http_code}' -X POST "https://models.github.ai/inference/chat/completions" \
-              -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Content-Type: application/json" \
-              --data-binary @/tmp/request.json --max-time 60 || echo 000)
+            STATUS=$(curl -s -o /tmp/response.json -w '%{http_code}' -X POST \
+              "https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent" \
+              -H "x-goog-api-key: ${GEMINI_API_KEY}" -H "Content-Type: application/json" \
+              --data-binary @/tmp/request.json --max-time 90 || echo 000)
             echo "Attempt $attempt: HTTP $STATUS"
             if [ "$STATUS" = "200" ]; then OK=true; break; fi
+            head -c 300 /tmp/response.json 2>/dev/null; echo
             [ $attempt -lt 3 ] && sleep 20
           done
-
-          unlabel review:passed; unlabel review:needs-work; unlabel infra:review-broken
 
           TEXT=""
           if [ "$OK" = "true" ]; then
             TEXT=$(python3 -c 'import json,sys
           try:
               d=json.load(open("/tmp/response.json"))
-              print(d.get("choices",[{}])[0].get("message",{}).get("content","").strip())
+              parts=d.get("candidates",[{}])[0].get("content",{}).get("parts",[])
+              print("".join(x.get("text","") for x in parts).strip())
           except Exception as e:
               print("", end="")
               sys.stderr.write("could not parse response: %s\n" % e)
@@ -95,7 +105,7 @@ jobs:
 
           if [ -z "$TEXT" ]; then
             label infra:review-broken
-            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** could not get an answer from GitHub Models. Human review required."
+            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** could not get an answer from Gemini (${GEMINI_MODEL}). Human review required."
             exit 1
           fi
 

@@ -6,9 +6,9 @@ This project uses automated agents beyond the spec gate:
 | Agent | Role | Trigger |
 |---|---|---|
 | Implementation Agent (Jules or custom) | Implements spec after `spec:approved` | `agent-trigger.yml` |
-| QA Agent | Verifies PR against ACs via GitHub Models | `project-automation.yml` Variant B |
+| QA Agent | Verifies PR against ACs via Gemini (`GEMINI_API_KEY`) | `project-automation.yml` Variant B |
 | Sentinel | Architecture audit via Gemini Code Assist CI | `architecture-violation` label |
-| Review Verifier | Blocks only for `REVIEW.md` "Blocks the merge" items, on another model (GitHub Models) | `review-verifier.yml` on every PR |
+| Review Verifier | Blocks only for `REVIEW.md` "Blocks the merge" items, on another vendor's model (Gemini, `GEMINI_API_KEY`) | `review-verifier.yml` on every PR |
 | Polisher (subagent) | One `polish:` commit with the necessary polish, in a fresh context | Main agent, before opening the PR |
 
 **QA Labels — automation-owned, never apply manually:**

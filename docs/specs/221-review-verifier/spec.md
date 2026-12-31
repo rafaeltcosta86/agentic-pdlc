@@ -10,7 +10,7 @@ A review depende do humano em todo PR. A capacidade do agente de gerar código �
 ## Solution
 1. `REVIEW.md` no template, editável pelo time, com três listas: **bloqueia** (bug, segurança, critério de aceite não coberto, quebra de invariante do `AGENTS.md`), **polimento necessário** (nome confuso, duplicação, código morto, teste faltando) e **não entra** (gosto pessoal, estilo já coberto por lint).
 2. **Polidor:** passada em contexto limpo feita pelo agente antes de abrir o PR, lendo só `REVIEW.md`, `spec.md`, `plan.md` e o diff. Aplica só o polimento necessário num único commit `polish:`. No Claude Code, é um subagente em `adapters/claude-code/agents/polisher.md`; outros assistentes recebem a instrução no `AGENTS.md`.
-3. **Verificador:** novo check no CI, em outro modelo (GitHub Models, como o QA Agent), que lê `REVIEW.md`, a spec e o diff e aplica `review:passed` ou `review:needs-work` com os achados da lista **bloqueia**. Vira check obrigatório.
+3. **Verificador:** novo check no CI, em modelo de outro fornecedor (Gemini, como o QA Agent; o GitHub Models foi aposentado em 30/07/2026), que lê `REVIEW.md`, a spec e o diff e aplica `review:passed` ou `review:needs-work` com os achados da lista **bloqueia**. Vira check obrigatório.
 4. O QA Agent continua como está.
 
 ## Acceptance Criteria
@@ -50,7 +50,7 @@ A review depende do humano em todo PR. A capacidade do agente de gerar código �
 
 ## Non-Functional Requirements
 - Performance: o verificador termina em até 2 min.
-- Security: só `GITHUB_TOKEN` com `models: read`; nenhum segredo novo.
+- Security: um segredo novo, `GEMINI_API_KEY`, gravado pelo PM; a chave vai no header `x-goog-api-key`, nunca na URL nem nos logs. Modelo configurável pela variável `GEMINI_MODEL` (padrão `gemini-flash-latest`).
 - Reliability: mesmas 3 tentativas com espera do QA Agent.
 
 ## Files to Modify
