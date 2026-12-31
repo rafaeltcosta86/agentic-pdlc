@@ -969,9 +969,9 @@ async function runUpdate() {
       if (repo) createLabelsForRepo(QA_LABELS, repo);
       activateQaAgent(paPath);
       results.push(t(
-        '✅  QA Agent configured — Variant B activated (uses GITHUB_TOKEN, no extra secrets needed)',
-        '✅  QA Agent configurado — Variant B ativado (usa GITHUB_TOKEN, nenhum secret extra necessário)',
-        '✅  QA Agent configurado — Variant B activado (usa GITHUB_TOKEN, sin secrets adicionales)'
+        '✅  QA Agent configured — Variant B activated (needs the GEMINI_API_KEY repository secret)',
+        '✅  QA Agent configurado — Variant B ativado (precisa do secret GEMINI_API_KEY no repositório)',
+        '✅  QA Agent configurado — Variant B activado (necesita el secret GEMINI_API_KEY del repositorio)'
       ));
     } else {
       results.push(t('⏭  QA Agent — skipped', '⏭  QA Agent — pulado', '⏭  QA Agent — omitido'));

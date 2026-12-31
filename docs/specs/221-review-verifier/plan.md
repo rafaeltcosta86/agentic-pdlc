@@ -22,4 +22,4 @@ Approach: option A. One review policy file, a blocking verifier in CI on another
 2. `review-verifier.yml` modeled on the QA Agent: Gemini (`GEMINI_API_KEY`, model from `vars.GEMINI_MODEL`, default `gemini-flash-latest`), 3 attempts, labels `review:passed` / `review:needs-work` / `infra:review-broken`; `hotfix` reports without blocking.
 3. Polisher subagent: reads only REVIEW.md, spec, plan and diff; one `polish:` commit at most.
 4. CLI installs REVIEW.md and the polisher without overwriting, and creates the three labels.
-5. Adding the verifier to the required checks is left to #222, which sets the final list.
+5. Adding the verifier to the required checks is left to #222 (PR #235), which sets the final list; the spec's Out of Scope records this.

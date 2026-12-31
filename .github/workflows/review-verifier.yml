@@ -4,7 +4,12 @@ name: Review Verifier
 # blocks only for the items listed under "Blocks the merge" in REVIEW.md.
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+# One run per PR at a time; a newer commit cancels the older run, so labels match the latest head.
+concurrency:
+  group: review-verifier-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   pull-requests: write
@@ -14,6 +19,11 @@ permissions:
 jobs:
   verify:
     name: Review Verifier
+    # Label events re-run only for `hotfix`; edits re-run only when the body changed.
+    if: >-
+      (github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'edited') ||
+      ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'hotfix') ||
+      (github.event.action == 'edited' && github.event.changes.body != null)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5.0.1
@@ -30,7 +40,8 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -e
-          label() { gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --method POST -f "labels[]=$1" >/dev/null; }
+          label() { gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --method POST -f "labels[]=$1" >/dev/null || echo "::warning::could not add label $1"; }
+          say() { gh pr comment "$PR_NUMBER" --body "$1" || echo "::warning::could not comment: $1"; }
           unlabel() { gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/$1" >/dev/null 2>&1 || true; }
           IS_HOTFIX=$(gh pr view "$PR_NUMBER" --json labels --jq '[.labels[].name] | any(. == "hotfix")')
 
@@ -38,12 +49,12 @@ jobs:
             POLICY=$(cat REVIEW.md)
           else
             POLICY="Blocks the merge: bugs, security problems, acceptance criteria not covered, AGENTS.md invariant violations, missing tests for new behavior."
-            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** REVIEW.md not found — using the default policy."
+            say "🤖 **Review Verifier:** REVIEW.md not found — using the default policy."
           fi
 
-          DIFF=$(git diff "$BASE" "$HEAD" | head -c 12000)
+          DIFF=$(git diff "$BASE...$HEAD" | head -c 12000)
           TRUNCATED=""
-          [ "$(git diff "$BASE" "$HEAD" | wc -c)" -gt 12000 ] && TRUNCATED=" (diff truncated to 12000 characters)"
+          [ "$(git diff "$BASE...$HEAD" | wc -c)" -gt 12000 ] && TRUNCATED=" (diff truncated to 12000 characters)"
 
           PR_BODY=$(gh pr view "$PR_NUMBER" --json body --jq '.body // ""')
           SPEC=""
@@ -72,7 +83,7 @@ jobs:
 
           if [ -z "$GEMINI_API_KEY" ]; then
             label infra:review-broken
-            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** the \`GEMINI_API_KEY\` secret is not set. Human review required."
+            say "🤖 **Review Verifier:** the \`GEMINI_API_KEY\` secret is not set. Human review required."
             exit 1
           fi
 
@@ -85,7 +96,7 @@ jobs:
               --data-binary @/tmp/request.json --max-time 90 || echo 000)
             echo "Attempt $attempt: HTTP $STATUS"
             if [ "$STATUS" = "200" ]; then OK=true; break; fi
-            head -c 300 /tmp/response.json 2>/dev/null; echo
+            head -c 300 /tmp/response.json 2>/dev/null || true; echo
             [ $attempt -lt 3 ] && sleep 20
           done
 
@@ -105,7 +116,7 @@ jobs:
 
           if [ -z "$TEXT" ]; then
             label infra:review-broken
-            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** could not get an answer from Gemini (${GEMINI_MODEL}). Human review required."
+            say "🤖 **Review Verifier:** could not get an answer from Gemini (${GEMINI_MODEL}). Human review required."
             exit 1
           fi
 
@@ -114,16 +125,16 @@ jobs:
 
           if echo "$FIRST" | grep -qw FAIL; then
             label review:needs-work
-            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** FAIL${TRUNCATED}
+            say "🤖 **Review Verifier:** FAIL${TRUNCATED}
 
           ${FINDINGS}"
             if [ "$IS_HOTFIX" = "true" ]; then echo "hotfix — findings reported, not blocking"; exit 0; fi
             exit 1
           elif echo "$FIRST" | grep -qw PASS; then
             label review:passed
-            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** PASS${TRUNCATED}"
+            say "🤖 **Review Verifier:** PASS${TRUNCATED}"
           else
             label infra:review-broken
-            gh pr comment "$PR_NUMBER" --body "🤖 **Review Verifier:** could not read the model's answer. Human review required."
+            say "🤖 **Review Verifier:** could not read the model's answer. Human review required."
             exit 1
           fi
