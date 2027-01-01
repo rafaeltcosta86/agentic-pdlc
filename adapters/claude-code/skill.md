@@ -145,6 +145,12 @@ git checkout -b hotfix/<N>-<description>
 # implement → gh pr create --label hotfix
 ```
 
+### 0.2 Risk Labels — PM only
+
+Never apply or remove `risk:low`, `risk:high`, `spec:approved` or `human-approved`; the hook blocks it.
+- `risk:low`: at Gate 1, pick the option yourself, say why in the brainstorming comment, then continue to detailing without waiting. When the spec is complete and you apply `stage:approval`, `risk-gate.yml` applies `spec:approved`.
+- `risk:high` (wins over `risk:low`): stop at every gate, including before the PR is merged.
+
 ### 1. Daily Upstream Loop
 Your job is to move issues from "💡 Idea" to "📐 Detail Solution".
 When asked to work on a feature, you will:

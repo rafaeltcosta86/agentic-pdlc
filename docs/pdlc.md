@@ -71,6 +71,8 @@ REPO         = {{REPO_OWNER}}/{{REPO_NAME}}
 | `type:task` | Issue | Yellow | Operational/non-functional change — full flow |
 | `type:bug` | Issue | Red | Something broken — full flow |
 | `type:spike` | Issue | Gray | Research/evaluation — never reaches Development |
+| `risk:low` | Issue | Light green | PM only — agent picks Gate 1 option; spec auto-approved when complete |
+| `risk:high` | Issue | Red | PM only — PM approves every gate, including the PR |
 
 ## Approval Gates
 

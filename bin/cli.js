@@ -199,6 +199,8 @@ const red = '\x1b[31m';
 const PDLC_LABELS = [
   { name: 'stage:brainstorming',    color: 'e84393', description: 'Proposed approaches awaiting PM gate' },
   { name: 'stage:detailing',        color: '3498db', description: 'Technical spec is being written' },
+  { name: 'risk:low',               color: 'c2e0c6', description: 'PM only — runs the flow without human stops' },
+  { name: 'risk:high',              color: 'b60205', description: 'PM only — PM approves option, spec, plan and PR' },
   { name: 'stage:development',      color: 'e67e22', description: 'Agent is implementing the spec' },
   { name: 'spec:approved',          color: '0e8a16', description: 'Spec approved — agent can implement' },
   { name: 'pr:in-review',           color: 'e4e669', description: 'PR awaiting code review' },

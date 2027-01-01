@@ -122,6 +122,18 @@ MUST NOT add `spec:approved` or any approval-trigger label under any circumstanc
 
 Each stage transition requires a fresh explicit signal from the user in the same session.
 
+## Risk Labels (PM only)
+
+The PM may mark an issue with a risk label. Agents never apply or remove `risk:*`, `spec:approved` or `human-approved` — the PreToolUse hook blocks it.
+
+| Label | Gate 1 (option) | Gate 2 (spec) | PR |
+|---|---|---|---|
+| `risk:low` | Agent picks the option, records why in the brainstorming comment, and continues | `risk-gate.yml` applies `spec:approved` once every required section is filled | Normal flow |
+| none | PM picks | PM applies `spec:approved` | Normal flow |
+| `risk:high` | PM picks | PM applies `spec:approved` | PM reviews before merge |
+
+If both risk labels are present, `risk:high` wins.
+
 ## What NOT to Do
 
 - Never commit directly to `main`.
