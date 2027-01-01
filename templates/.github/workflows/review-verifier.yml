@@ -60,7 +60,7 @@ jobs:
 
           DIFF=$(git diff "$BASE...$HEAD" | head -c 12000)
           TRUNCATED=""
-          [ "$(git diff "$BASE...$HEAD" | wc -c)" -gt 12000 ] && TRUNCATED=" (diff truncated to 12000 characters)"
+          if [ "$(git diff "$BASE...$HEAD" | wc -c)" -gt 12000 ]; then TRUNCATED=" (diff truncated to 12000 characters)"; fi
 
           PR_BODY=$(gh pr view "$PR_NUMBER" --json body --jq '.body // ""')
           SPEC=""
@@ -70,7 +70,7 @@ jobs:
           --- Issue #${NUM} ---
           $(gh issue view "$NUM" --json body --jq '.body // ""' 2>/dev/null || echo "")"
           done
-          [ -z "$SPEC" ] && SPEC="No linked issue."
+          if [ -z "$SPEC" ]; then SPEC="No linked issue."; fi
 
           PROMPT=$(printf '%s' "You are a code reviewer who did not write this change. Judge it only against the review policy below. Report a problem only if it belongs to the section \"Blocks the merge\". Ignore style, taste and anything listed under \"Does not count\".
 
@@ -103,7 +103,7 @@ jobs:
             echo "Attempt $attempt: HTTP $STATUS"
             if [ "$STATUS" = "200" ]; then OK=true; break; fi
             head -c 300 /tmp/response.json 2>/dev/null || true; echo
-            [ $attempt -lt 3 ] && sleep 20
+            if [ $attempt -lt 3 ]; then sleep 20; fi
           done
 
           TEXT=""
