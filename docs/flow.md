@@ -97,9 +97,9 @@ Issue exists in the backlog with no `stage:` label.
 
 ### 👁 Code Review ← Gate 3
 
-**⏸ Human gate (Gate 3 — TL / PM):** Reviewer reads the PR, verifies ACs, checks for regressions.
+**Agent reviewers first:** Review Verifier (blocks only for `REVIEW.md` "Blocks the merge" items), QA Agent (acceptance criteria) and CodeRabbit run on every PR.
 
-**Trigger:** Reviewer approves the PR via GitHub's native review interface (no label needed).
+**⏸ Human gate (Gate 3 — PM), only when needed:** `merge-gate.yml` asks for the PM when a linked issue is `risk:high` or the PR touches a `CODEOWNERS` path. The PM signs off by adding `human-approved` to the PR (a label, because in solo projects the PR author and the PM are the same account). Otherwise Merge Gate turns on auto-merge, and the PR merges when the required checks pass. The weekly Pulse lists up to 3 merged PRs for the PM to read after the fact.
 
 **Workflow:** `project-automation.yml` detects `pull_request_review: approved` → moves card to Production upon merge. Adds `pr:approved` label to the PR.
 
@@ -135,7 +135,7 @@ Issue exists in the backlog with no `stage:` label.
 |------|-----|---------|-----------------|
 | **Gate 1** | PM | Comment on brainstorming issue | Which approach to pursue |
 | **Gate 2** | PM + TL | Add `spec:approved` label | Whether the spec is correct and complete |
-| **Gate 3** | TL / PM | GitHub PR review approval | Whether the implementation meets the ACs |
+| **Gate 3** | PM, only for `risk:high` or `CODEOWNERS` paths | `human-approved` label on the PR | Whether the change can merge |
 
 ---
 
