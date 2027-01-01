@@ -21,6 +21,7 @@ permissions:
   pull-requests: write
   issues: write
   contents: read
+  statuses: write
 
 jobs:
   verify:
@@ -29,30 +30,35 @@ jobs:
     steps:
       # Label events re-review only for `hotfix`; edits only when a person changed the body (bots like
       # CodeRabbit edit it too). Any other event must not skip the job: a skipped job counts as a passing
-      # required check and would hide an earlier FAIL. It repeats the verdict already on the PR instead.
-      - name: Repeat the current verdict (event needs no new review)
+      # required check and would hide an earlier FAIL. It repeats the verdict of this head commit instead.
+      # The verdict lives in the commit status `review-verifier/verdict` of the head SHA, not in labels:
+      # labels carry no commit, so they could repeat an old PASS for a commit that was never reviewed.
+      - name: Repeat the verdict of this commit (event needs no new review)
         id: gate
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
           RELEVANT: ${{ ((github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'edited') || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'hotfix') || (github.event.action == 'edited' && github.event.changes.body != null && github.event.sender.type != 'Bot')) && 'true' || 'false' }}
         run: |
-          if [ "$RELEVANT" = "true" ]; then echo "review=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$RELEVANT" = "true" ]; then
+            echo "review=true" >> "$GITHUB_OUTPUT"
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD}" -f state=pending -f context=review-verifier/verdict \
+              -f description="Review running" >/dev/null || echo "::warning::could not set pending status"
+            exit 0
+          fi
           echo "review=false" >> "$GITHUB_OUTPUT"
-          # A review may still be running for this head: wait for its verdict (up to ~10 min),
-          # so both check runs of this commit end with the same result.
+          # A review of this commit may still be queued or running: wait for its verdict (up to ~10 min).
+          # Missing or pending means "not decided yet", never PASS.
           for i in $(seq 1 30); do
-            LABELS=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '[.[].name] | join(",")')
-            case ",$LABELS," in
-              *,review:passed,*) echo "Current verdict: PASS"; exit 0 ;;
-              *,review:needs-work,*)
-                case ",$LABELS," in *,hotfix,*) echo "Current verdict: FAIL (hotfix, not blocking)"; exit 0 ;; esac
-                echo "Current verdict: FAIL"; exit 1 ;;
-              *,infra:review-broken,*) echo "Current verdict: review broke, human review required"; exit 1 ;;
+            STATE=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD}/statuses" \
+              --jq '[.[] | select(.context == "review-verifier/verdict")][0].state // ""')
+            case "$STATE" in
+              success) echo "Verdict of ${HEAD}: PASS (or FAIL on a hotfix)"; exit 0 ;;
+              failure|error) echo "Verdict of ${HEAD}: FAIL or review broken"; exit 1 ;;
             esac
             sleep 20
           done
-          echo "No verdict on this PR. Push a commit or re-run the review."; exit 1
+          echo "No verdict for ${HEAD}. Push a commit or re-run the review."; exit 1
 
       - uses: actions/checkout@v5.0.1
         if: steps.gate.outputs.review == 'true'
@@ -73,6 +79,9 @@ jobs:
           label() { gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --method POST -f "labels[]=$1" >/dev/null || echo "::warning::could not add label $1"; }
           say() { gh pr comment "$PR_NUMBER" --body "$1" || echo "::warning::could not comment: $1"; }
           unlabel() { gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/$1" >/dev/null 2>&1 || true; }
+          # The verdict of this commit, read by runs of events that need no new review.
+          verdict() { gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD}" -f state="$1" -f context=review-verifier/verdict \
+            -f description="$2" >/dev/null || echo "::warning::could not set verdict status"; }
           IS_HOTFIX=$(gh pr view "$PR_NUMBER" --json labels --jq '[.labels[].name] | any(. == "hotfix")')
 
           if [ -f REVIEW.md ]; then
@@ -113,11 +122,14 @@ jobs:
 
           if [ -z "$GEMINI_API_KEY" ]; then
             label infra:review-broken
+            verdict error "GEMINI_API_KEY not set"
             say "🤖 **Review Verifier:** the \`GEMINI_API_KEY\` secret is not set. Human review required."
             exit 1
           fi
 
           printf '{"contents":[{"role":"user","parts":[{"text":%s}]}],"generationConfig":{"temperature":0}}' "$PROMPT" > /tmp/request.json
+          # Usual run: about 1 min. Gemini sometimes takes over 90 s, so each attempt may take up to
+          # 150 s; the worst case (three attempts and two waits) is about 8 min.
           OK=false
           for attempt in 1 2 3; do
             STATUS=$(curl -s -o /tmp/response.json -w '%{http_code}' -X POST \
@@ -146,6 +158,7 @@ jobs:
 
           if [ -z "$TEXT" ]; then
             label infra:review-broken
+            verdict error "No answer from Gemini"
             say "🤖 **Review Verifier:** could not get an answer from Gemini (${GEMINI_MODEL}). Human review required."
             exit 1
           fi
@@ -155,6 +168,7 @@ jobs:
 
           if echo "$FIRST" | grep -qw FAIL; then
             label review:needs-work
+            if [ "$IS_HOTFIX" = "true" ]; then verdict success "FAIL on hotfix, not blocking"; else verdict failure "FAIL: see the PR comment"; fi
             say "🤖 **Review Verifier:** FAIL${TRUNCATED}
 
           ${FINDINGS}"
@@ -162,9 +176,11 @@ jobs:
             exit 1
           elif echo "$FIRST" | grep -qw PASS; then
             label review:passed
+            verdict success "PASS"
             say "🤖 **Review Verifier:** PASS${TRUNCATED}"
           else
             label infra:review-broken
+            verdict error "Could not read the model's answer"
             say "🤖 **Review Verifier:** could not read the model's answer. Human review required."
             exit 1
           fi
