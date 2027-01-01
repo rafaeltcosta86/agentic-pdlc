@@ -68,11 +68,18 @@ jobs:
             }
 
             if (pr.draft) { console.log('Draft PR — auto-merge not enabled'); return; }
+            if (nums.length === 0) { console.log('No linked issue (Closes #N) — auto-merge not enabled; merge manually.'); return; }
             try {
               await github.graphql(`mutation($id: ID!) {
                 enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH }) { clientMutationId }
               }`, { id: pr.node_id });
               console.log('✅ Auto-merge enabled: the PR merges when the required checks pass.');
             } catch (e) {
-              console.log(`Auto-merge not enabled (${e.message}). Turn on "Allow auto-merge" in Settings → General and protect the default branch with required checks, or merge manually.`);
+              const msg = 'Turn on "Allow auto-merge" in Settings → General and protect the default branch with required checks, or merge this PR manually.';
+              console.log(`Auto-merge not enabled (${e.message}). ${msg}`);
+              const marker = '<!-- merge-gate:auto-merge-off -->';
+              const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pr.number, per_page: 100 });
+              if (!comments.some(c => (c.body || '').includes(marker))) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: `${marker}\n🤖 **Merge Gate:** auto-merge is off in this repository. ${msg}` });
+              }
             }
