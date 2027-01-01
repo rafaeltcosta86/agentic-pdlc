@@ -47,7 +47,7 @@ REPO         = {{REPO_OWNER}}/{{REPO_NAME}}
 | Phase | Responsible |
 |---|---|
 | 💡 → 📐 (upstream) | Claude (or ideation agent) in conversational session |
-| ⚙️ → 🔀 (downstream) | {{IMPLEMENTATION_AGENT}} (e.g. Jules `@google-labs-jules`) |
+| ⚙️ → 🔀 (downstream) | The same agent that wrote the spec, after `spec:approved` |
 | 👁 Code Review / PR | Human (you) |
 | Automatic transitions | GitHub Actions |
 
@@ -72,6 +72,9 @@ REPO         = {{REPO_OWNER}}/{{REPO_NAME}}
 | `spec:approved` | Issue | Green | Gate 2 — agent is cleared to implement |
 | `pr:in-review` | PR | Yellow | Awaiting code review |
 | `pr:approved` | PR | Green | Code review approved |
+| `review:passed` | PR | Green | Review Verifier found nothing blocking |
+| `review:needs-work` | PR | Red | Review Verifier found a blocking problem (see `REVIEW.md`) |
+| `infra:review-broken` | PR | Orange | Review Verifier could not run — human review required |
 | `qa:approved` | PR | Green | QA Agent passed — AC coverage verified |
 | `qa:needs-work` | PR | Red | QA Agent failed — PR needs changes |
 | `infra:qa-broken` | PR | Orange | QA Agent error — manual review required |
@@ -80,6 +83,8 @@ REPO         = {{REPO_OWNER}}/{{REPO_NAME}}
 | `type:bug` | Issue | Red | Something broken — full flow |
 | `type:spike` | Issue | Gray | Research/evaluation — never reaches Development |
 | `type:incident` | Issue | Red | Production incident — grave: hotfix + root-cause issue; not grave: full flow |
+| `risk:low` | Issue | Light green | PM only — agent picks Gate 1 option; spec auto-approved when complete |
+| `risk:high` | Issue | Red | PM only — PM approves every gate, including the PR |
 
 ## Approval Gates
 
@@ -89,7 +94,10 @@ Format: *"Option X"* or *"Go with B"* or *"Approved — proceed with option X."*
 
 **Gate 2 — Tech Lead (Spec):**
 You add the `spec:approved` label to the issue after reviewing the technical spec in the body.
-This triggers the implementation agent via `agent-trigger.yml`.
+`agent-trigger.yml` then moves the issue to `stage:development`, and the agent that wrote the spec implements it.
+
+**Gate 3 — PM (PR), only when needed:**
+Agent reviewers (Review Verifier, QA Agent, CodeRabbit) run on every PR. `merge-gate.yml` asks for your `human-approved` label on the PR only when a linked issue is `risk:high` or the PR touches a `CODEOWNERS` path. Otherwise it turns on auto-merge, and the PR merges when the required checks pass.
 
 ## Shortcuts by Type
 
@@ -123,4 +131,5 @@ An issue is truly done when:
 - [ ] Tests passing: `{{TEST_COMMAND}}`
 - [ ] No invariant violations (CI green)
 - [ ] Associated PR explicitly contains `Closes #N`
+- [ ] PR carries `docs/specs/<N>-<slug>/spec.md` and `plan.md` (checked by `Spec Snapshot`)
 - [ ] Basic manual smoke test executed after deploy (when applicable)

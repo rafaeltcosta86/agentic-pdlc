@@ -10,9 +10,7 @@ Estimated time: 2-3 hours (including GitHub Projects setup).
 - Target repository on GitHub (Public or GitHub Pro for branch protection)
 - `gh` CLI installed and authenticated
 - GitHub Projects enabled on your account/organization
-- Implementation agent connected to the repository (e.g., Jules: github.com/google-labs/jules)
-
-> **Jules users:** After installing the Jules GitHub App at [github.com/settings/installations](https://github.com/settings/installations), set `JULES_ENABLED=true` at **repo → Settings → Variables → Actions** to enable Jules dispatch. If this variable is absent, agent comments are silently skipped — no false "dispatched" messages.
+- An AI coding assistant that reads `AGENTS.md` (Claude Code, Cursor, Copilot, Gemini CLI, Codex…). The same agent that writes the spec implements it after `spec:approved`.
 
 ---
 
@@ -76,6 +74,7 @@ In the target repository: Settings → Secrets → Actions
 | Secret | Description |
 |---|---|
 | `PROJECT_TOKEN` | GitHub PAT with `repo` + `project` scopes |
+| `GEMINI_API_KEY` | Google AI Studio API key, used by the Review Verifier and the QA Agent (a model from another vendor than the agent that writes the code). Optional repository variable `GEMINI_MODEL` overrides the default `gemini-flash-latest`. |
 
 ---
 
@@ -190,4 +189,3 @@ The issue appears in your GitHub notifications automatically — zero extra setu
 - [ ] `agent-trigger.yml` is active (test by adding `spec:approved` to an issue)
 - [ ] `ci.yml` correctly runs tests and linters
 - [ ] Branch protection active on `main`
-- [ ] Implementation agent correctly connected to the repo
