@@ -144,16 +144,9 @@ jobs:
 
           TEXT=""
           if [ "$OK" = "true" ]; then
-            TEXT=$(python3 -c 'import json,sys
-          try:
-              d=json.load(open("/tmp/response.json"))
-              parts=d.get("candidates",[{}])[0].get("content",{}).get("parts",[])
-              print("".join(x.get("text","") for x in parts).strip())
-          except Exception as e:
-              print("", end="")
-              sys.stderr.write("could not parse response: %s\n" % e)
-              sys.stderr.write(open("/tmp/response.json").read()[:300] + "\n")
-          ')
+            # One line on purpose: a multi-line python -c inside YAML is easy to misread.
+            TEXT=$(python3 -c 'import json; d=json.load(open("/tmp/response.json")); print("".join(x.get("text","") for x in d.get("candidates",[{}])[0].get("content",{}).get("parts",[])).strip())' 2>/dev/null) || TEXT=""
+            if [ -z "$TEXT" ]; then echo "could not parse response:"; head -c 300 /tmp/response.json || true; echo; fi
           fi
 
           if [ -z "$TEXT" ]; then
