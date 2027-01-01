@@ -414,6 +414,37 @@ jobs:
               });
             }
 
+            // 5. Plan adherence: merged PRs whose changed files are all listed in plan.md "## Files"
+            {
+              const sample = weekMerged.slice(0, 10);
+              let withPlan = 0, adherent = 0;
+              const offPlan = [];
+              for (const pr of sample) {
+                try {
+                  const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
+                  const planFile = files.find(f => /^docs\/specs\/[^/]+\/plan\.md$/.test(f.filename));
+                  if (!planFile) continue;
+                  const { data } = await github.rest.repos.getContent({ owner, repo, path: planFile.filename, ref: pr.merge_commit_sha || pr.head.sha });
+                  const plan = Buffer.from(data.content, 'base64').toString('utf8');
+                  const section = (plan.match(/^##\s+Files\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/m) || [])[1] || '';
+                  const planned = new Set([...section.matchAll(/`([^`]+)`/g)].map(m => m[1].trim()));
+                  withPlan++;
+                  const outside = files.map(f => f.filename).filter(f => !f.startsWith('docs/specs/') && !planned.has(f));
+                  if (outside.length === 0) adherent++;
+                  else offPlan.push(`#${pr.number} (${outside.slice(0, 3).map(f => '`' + f + '`').join(', ')}${outside.length > 3 ? '…' : ''})`);
+                } catch (e) { console.log(`plan adherence: skipped PR #${pr.number}: ${e.message}`); }
+              }
+              if (withPlan > 0) {
+                const pct = Math.round(adherent / withPlan * 100);
+                signals.push({
+                  level: pct < 50 ? 'yellow' : 'green',
+                  emoji: pct < 50 ? '🟡' : '🟢',
+                  title: `**Aderência ao plano: ${pct}%** — ${adherent} de ${withPlan} PRs mexeram só nos arquivos do \`plan.md\``,
+                  body: offPlan.length > 0 ? `Fora do plano: ${offPlan.join('; ')}\n→ Planos que erram os arquivos indicam spec ou plano raso; revise antes do build.` : ''
+                });
+              }
+            }
+
             // ── Stage Residence Time section (conditional) ──────────────────
             let stageSection = '';
             if (fs.existsSync(jsonlPath)) {

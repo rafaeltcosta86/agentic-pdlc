@@ -9,8 +9,7 @@ stateDiagram-v2
     Brainstorming --> Detailing : Gate 1 (PM)
     Detailing --> Approval : stage:approval
     Approval --> Development : Gate 2 (spec:approved)
-    Development --> Testing : stage:testing
-    Testing --> CodeReview : PR Opened
+    Development --> CodeReview : PR opened (tests green)
     CodeReview --> Production : Gate 3 (PR Merged)
 ```
 
@@ -23,7 +22,7 @@ stateDiagram-v2
 | **PM** (human) | Selects issues for the sprint, approves brainstorm (Gate 1), approves spec (Gate 2) |
 | **TL / Reviewer** (human) | Co-approves spec for technical decisions (Gate 2), reviews and approves the PR (Gate 3) |
 | **Claude** | Brainstorming (context reading + approaches), spec writing — acts on PM instruction via chat or via upstream label |
-| **Implementation Agent** | Implementation, running tests, opening the PR |
+| **Claude (main agent)** | Also implements the spec after Gate 2: code, tests and the PR |
 | **Workflow** | All label swaps and card movements — the source of truth for board state |
 
 > **Principle:** Every board transition must be triggered by a GitHub event (label, PR, review) processed by a workflow. Agents must never be responsible for moving cards.
@@ -49,16 +48,16 @@ Issue exists in the backlog with no `stage:` label.
 **Workflow:** `project-automation.yml` detects `stage:brainstorming` → moves card to Brainstorming.
 
 **⏸ Human gate (Gate 1 — PM):** PM reads the brainstorming comment and selects an approach. This can be done:
-- By commenting on the issue (e.g., "Option A", "Go with B", "approved", "lgtm")
-- By telling Claude in chat
+- By telling Claude in chat (e.g., "Option A", "Go with B") — the usual way
+- By commenting on the issue — then tell Claude in chat to continue, since no workflow reads the comment
 
-**Note on implicit approval:** Selecting one option (e.g., "Option A") counts as implicit approval. The `upstream-gate.yml` detects option-selection patterns in addition to explicit approval words.
+**Note on implicit approval:** Selecting one option (e.g., "Option A") counts as approval. There is no workflow that watches issue comments: until Claude is told about the choice, the card stays in Brainstorming.
 
 ---
 
 ### 📐 Detail Solution ← Gate 1
 
-**Trigger:** `upstream-gate.yml` detects PM approval comment on a `stage:brainstorming` issue → swaps `stage:brainstorming` → `stage:detailing` via `PROJECT_TOKEN`.
+**Trigger:** PM's choice in Gate 1 → Claude swaps `stage:brainstorming` → `stage:detailing` before writing the spec.
 
 **Who works:** Claude rewrites the issue body with:
 1. User story (`As… I want… So that…`)
@@ -78,28 +77,19 @@ Issue exists in the backlog with no `stage:` label.
 **Workflow:** `agent-trigger.yml` detects `spec:approved` →
 1. Removes `stage:approval`
 2. Adds `stage:development`
-3. Adds specific agent label (e.g., `jules`)
-4. Posts a structured comment with implementation instructions for the Agent
+3. Moves the card to Development
 
 **Workflow:** `project-automation.yml` moves card to Development.
 
 ---
 
-### ⚙️ Development
+### ⚙️ Development (build + tests)
 
-**Who works:** Implementation Agent implements the spec strictly within the Acceptance Criteria.
+**Who works:** The same agent that wrote the spec implements it, strictly within the Acceptance Criteria.
 
-**When done:** Agent adds `stage:testing` before running tests.
+**Tests are part of the build loop:** the agent runs the test suite and typecheck as it works. There is no separate Testing stage or `stage:testing` label.
 
-**Workflow:** `project-automation.yml` moves card to Testing.
-
----
-
-### 🧪 Testing
-
-**Who works:** Agent runs the test suite (`vitest run` + `typecheck`).
-
-**When tests pass:** Agent opens a PR with `Closes #N` in the body.
+**When tests pass:** Agent opens a PR with `Closes #N` in the body and the test evidence in the description.
 
 **Workflow:** `project-automation.yml` detects PR opened → moves linked issue to Code Review, adds `pr:in-review` label to the PR.
 
@@ -129,13 +119,11 @@ Issue exists in the backlog with no `stage:` label.
 
 | Label | Added by | Removed by |
 |-------|----------|------------|
-| `stage:brainstorming` | Claude | `upstream-gate.yml` |
-| `stage:detailing` | `upstream-gate.yml` | Claude |
+| `stage:brainstorming` | Claude | Claude (after Gate 1) |
+| `stage:detailing` | Claude (after Gate 1) | Claude |
 | `stage:approval` | Claude | `agent-trigger.yml` |
-| `stage:development` | `agent-trigger.yml` | Impl. Agent |
-| `stage:testing` | Impl. Agent | `project-automation.yml` (on PR open) |
+| `stage:development` | `agent-trigger.yml` | `project-automation.yml` (on PR open or issue close) |
 | `spec:approved` | PM (human) | — |
-| `agent_label` (e.g. `jules`, `sweep`) | `agent-trigger.yml` | — |
 | `pr:in-review` | `project-automation.yml` | `project-automation.yml` |
 | `pr:approved` | `project-automation.yml` | — |
 
@@ -158,3 +146,5 @@ Implementation agents often monitor issue comments and can act on informal instr
 **Mitigation:** The effective code quality gate is Gate 3 (PR review + mandatory CI). Never comment directly on issues to instruct the agent outside the `spec:approved` flow.
 
 See [issue #11](https://github.com/rafaeltcosta86/agentic-pdlc/issues/11) for full context.
+
+> **Legacy label:** `stage:testing` is no longer applied. Workflows still accept it so issues in older installs keep moving.

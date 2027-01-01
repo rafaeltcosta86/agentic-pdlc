@@ -147,15 +147,12 @@ const i18n = {
   update_all_ok: t('All agents configured!', 'Todos os agentes configurados!', '¡Todos los agentes configurados!'),
   update_ask_configure: t('Configure missing agents? (Y/n): ', 'Configurar agentes faltantes? (S/n): ', '¿Configurar agentes faltantes? (S/n): '),
   update_skipped: t('Skipped.', 'Pulado.', 'Omitido.'),
-  update_jules_header: t('— Jules (autonomous implementation agent) —', '— Jules (agente de implementação autônomo) —', '— Jules (agente de implementación autónomo) —'),
-  update_jules_ask: t('  Which agent? (a) @google-labs-jules  (b) Other  (c) Skip: ', '  Qual agente? (a) @google-labs-jules  (b) Outro  (c) Pular: ', '  ¿Qué agente? (a) @google-labs-jules  (b) Otro  (c) Omitir: '),
-  update_jules_ask_handle: t('  Agent handle (e.g. @my-agent): ', '  Handle do agente (ex: @meu-agente): ', '  Handle del agente (ej: @mi-agente): '),
   update_qa_header: t('— QA Agent (AC verification via Gemini) —', '— QA Agent (verificação de ACs via Gemini) —', '— QA Agent (verificación de ACs via Gemini) —'),
   update_qa_ask: t('  Activate? Needs a GEMINI_API_KEY repository secret (Google AI Studio). (Y/n): ', '  Ativar? Precisa do secret GEMINI_API_KEY no repositório (Google AI Studio). (S/n): ', '  ¿Activar? Necesita el secret GEMINI_API_KEY en el repositorio (Google AI Studio). (S/n): '),
   update_sentinel_header: t('— Sentinel (architecture-violation label → board automation) —', '— Sentinel (label architecture-violation → automação de board) —', '— Sentinel (label architecture-violation → automatización de board) —'),
   update_sentinel_ask: t("  Activate? CodeRabbit applies 'architecture-violation' label when violations are detected. (Y/n): ", "  Ativar? CodeRabbit aplica a label 'architecture-violation' quando detecta violações. (S/n): ", "  ¿Activar? CodeRabbit aplica la etiqueta 'architecture-violation' cuando detecta violaciones. (S/n): "),
   configuring_protection: t('[3/3] Configuring branch protection...', '[3/3] Configurando proteção de branch...', '[3/3] Configurando protección de rama...'),
-  protection_ok: t('✅ Branch protection set — required checks: PDLC Stage Gate, QA Gate.', '✅ Proteção de branch configurada — checks obrigatórios: PDLC Stage Gate, QA Gate.', '✅ Protección de rama configurada — checks requeridos: PDLC Stage Gate, QA Gate.'),
+  protection_ok: t('✅ Branch protection set — required checks: PDLC Stage Gate, QA Gate, Spec Snapshot.', '✅ Proteção de branch configurada — checks obrigatórios: PDLC Stage Gate, QA Gate, Spec Snapshot.', '✅ Protección de rama configurada — checks requeridos: PDLC Stage Gate, QA Gate, Spec Snapshot.'),
   protection_warn: t(
     '⚠️  Branch protection requires admin access — could not be set automatically.\n\n     What it does: prevents PRs from merging unless these CI checks pass:\n       • "PDLC Stage Gate" — blocks merge if the linked issue lacks spec:approved\n       • "QA Gate"         — blocks merge if automated QA checks failed\n\n     Without it: the workflow still runs, but PRs can be merged without approval.\n\n     To enable: Settings → Branches → main → Required status checks\n     Add: "PDLC Stage Gate" and "QA Gate"',
     '⚠️  Proteção de branch requer acesso de admin — não pôde ser configurada automaticamente.\n\n     O que faz: impede que PRs sejam mergeados sem que esses checks de CI passem:\n       • "PDLC Stage Gate" — bloqueia merge se a issue não tiver spec:approved\n       • "QA Gate"         — bloqueia merge se os checks automáticos de QA falharem\n\n     Sem ela: o workflow continua funcionando, mas PRs podem ser mergeados sem aprovação.\n\n     Para ativar: Settings → Branches → main → Required status checks\n     Adicionar: "PDLC Stage Gate" e "QA Gate"',
@@ -202,6 +199,8 @@ const red = '\x1b[31m';
 const PDLC_LABELS = [
   { name: 'stage:brainstorming',    color: 'e84393', description: 'Proposed approaches awaiting PM gate' },
   { name: 'stage:detailing',        color: '3498db', description: 'Technical spec is being written' },
+  { name: 'risk:low',               color: 'c2e0c6', description: 'PM only — runs the flow without human stops' },
+  { name: 'risk:high',              color: 'b60205', description: 'PM only — PM approves option, spec, plan and PR' },
   { name: 'stage:development',      color: 'e67e22', description: 'Agent is implementing the spec' },
   { name: 'spec:approved',          color: '0e8a16', description: 'Spec approved — agent can implement' },
   { name: 'pr:in-review',           color: 'e4e669', description: 'PR awaiting code review' },
@@ -210,10 +209,6 @@ const PDLC_LABELS = [
   { name: 'review:passed',          color: '0e8a16', description: 'Review Verifier found nothing blocking' },
   { name: 'review:needs-work',      color: 'd93f0b', description: 'Review Verifier found a blocking problem' },
   { name: 'infra:review-broken',    color: 'F97316', description: 'Review Verifier failed to run — human review required' },
-];
-
-const JULES_LABELS = [
-  { name: 'jules', color: '5319e7', description: 'Jules AI Agent' },
 ];
 
 const QA_LABELS = [
@@ -787,7 +782,7 @@ async function runFullSetup() {
     }
   }
 
-  await setBranchProtection(repo, ['PDLC Stage Gate', 'QA Gate']);
+  await setBranchProtection(repo, ['PDLC Stage Gate', 'QA Gate', 'Spec Snapshot']);
 
   console.log(`\n${yellow}${i18n.scaffolding}${reset}`);
   scaffoldFullTemplates(sourceDir, targetDir, projectId, statusFieldId, optionMap, repoOwner, repoName);
@@ -815,16 +810,7 @@ async function runFullSetup() {
 // ─── Update Mode helpers ──────────────────────────────────────────────────────
 
 function detectAgentState(dir) {
-  const state = { jules: false, julesHandle: null, qaAgent: false, sentinel: false };
-
-  const atPath = path.join(dir, '.github', 'workflows', 'agent-trigger.yml');
-  if (fs.existsSync(atPath)) {
-    const content = fs.readFileSync(atPath, 'utf8');
-    if (!content.includes('{{AGENT_HANDLE}}') && !content.includes('{{IMPLEMENTATION_AGENT_LABEL}}')) {
-      const match = content.match(/(@[\w-]+)/);
-      if (match) { state.jules = true; state.julesHandle = match[1]; }
-    }
-  }
+  const state = { qaAgent: false, sentinel: false };
 
   const paPath = path.join(dir, '.github', 'workflows', 'project-automation.yml');
   if (fs.existsSync(paPath)) {
@@ -884,15 +870,6 @@ function activateSentinel(paPath) {
   fs.writeFileSync(paPath, content, 'utf8');
 }
 
-function configureJules(atPath, handle, label) {
-  let content = fs.readFileSync(atPath, 'utf8');
-  const name = handle.replace('@', '');
-  content = content.replace(/\{\{IMPLEMENTATION_AGENT_NAME\}\}/g, () => name);
-  content = content.replace(/\{\{IMPLEMENTATION_AGENT_LABEL\}\}/g, () => label);
-  content = content.replace(/\{\{AGENT_HANDLE\}\}/g, () => handle);
-  fs.writeFileSync(atPath, content, 'utf8');
-}
-
 // GitHub Models was retired on 2026-07-30. A qa-agent.yml that still calls it can
 // never pass, so --update replaces it with the Gemini template. Returns true if replaced.
 function migrateQaAgentToGemini(dir) {
@@ -926,8 +903,6 @@ async function runUpdate() {
   console.log(`${cyan}  ${i18n.update_title}${reset}`);
   console.log(`${cyan}${sep}${reset}\n`);
 
-  const julesSuffix = state.julesHandle ? ` (${state.julesHandle})` : '';
-  console.log(`  ${state.jules    ? green + '✅' : red + '❌'}  Jules${julesSuffix} — ${state.jules    ? t('configured','configurado','configurado') : t('not configured','não configurado','no configurado')}${reset}`);
   console.log(`  ${state.qaAgent  ? green + '✅' : red + '❌'}  QA Agent — ${state.qaAgent  ? t('active (Variant B)','ativo (Variant B)','activo (Variant B)') : t('not active (Variant A)','não ativo (Variant A)','no activo (Variant A)')}${reset}`);
   console.log(`  ${state.sentinel ? green + '✅' : red + '❌'}  Sentinel — ${state.sentinel ? t('active','ativo','activo') : t('not configured','não configurado','no configurado')}${reset}`);
 
@@ -940,7 +915,7 @@ async function runUpdate() {
     )}${reset}`);
   }
 
-  if (state.jules && state.qaAgent && state.sentinel) {
+  if (state.qaAgent && state.sentinel) {
     console.log(`\n${green}${i18n.update_all_ok}${reset}\n`);
     rl.close();
     return;
@@ -961,26 +936,7 @@ async function runUpdate() {
     console.warn(`${yellow}${i18n.repo_context_missing}${reset}`);
   }
   const paPath = path.join(targetDir, '.github', 'workflows', 'project-automation.yml');
-  const atPath = path.join(targetDir, '.github', 'workflows', 'agent-trigger.yml');
   const results = [];
-
-  if (!state.jules && fs.existsSync(atPath)) {
-    console.log(`\n${cyan}${i18n.update_jules_header}${reset}`);
-    const choice = (await askQuestion(i18n.update_jules_ask)).trim().toLowerCase();
-    if (choice === 'a' || choice === '') {
-      if (repo) createLabelsForRepo(JULES_LABELS, repo);
-      configureJules(atPath, '@google-labs-jules', 'jules');
-      results.push(t('✅  Jules configured (@google-labs-jules)', '✅  Jules configurado (@google-labs-jules)', '✅  Jules configurado (@google-labs-jules)'));
-    } else if (choice === 'b') {
-      const handle = (await askQuestion(i18n.update_jules_ask_handle)).trim();
-      const labelName = handle.replace('@', '').toLowerCase();
-      if (repo) createLabelsForRepo([{ name: labelName, color: '5319e7', description: `${handle} AI Agent` }], repo);
-      configureJules(atPath, handle, labelName);
-      results.push(t(`✅  Agent configured (${handle})`, `✅  Agente configurado (${handle})`, `✅  Agente configurado (${handle})`));
-    } else {
-      results.push(t('⏭  Jules — skipped', '⏭  Jules — pulado', '⏭  Jules — omitido'));
-    }
-  }
 
   if (!state.qaAgent && fs.existsSync(paPath)) {
     console.log(`\n${cyan}${i18n.update_qa_header}${reset}`);
@@ -1254,7 +1210,7 @@ async function runUpgradeToAgentic() {
   console.log(`\n${yellow}${i18n.scaffolding}${reset}`);
   scaffoldFullTemplates(sourceDir, targetDir, projectId, statusFieldId, optionMap, repoOwner, repoName);
 
-  await setBranchProtection(repo, ['PDLC Stage Gate', 'QA Gate']);
+  await setBranchProtection(repo, ['PDLC Stage Gate', 'QA Gate', 'Spec Snapshot']);
 
   const boardUrl = projectNumber ? buildBoardUrl(repoOwner, projectNumber, isOrg) : null;
   writeCliContext(targetDir, 'full', {

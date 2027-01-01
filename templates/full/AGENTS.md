@@ -1,7 +1,7 @@
 # {{PROJECT_NAME}} — AI Agent Instructions
 
 This template is the contract between the project and any external AI agent 
-(Claude Code, Cursor, Copilot, Jules, Codex, Sweep, etc.). Read this before committing any change.
+(Claude Code, Cursor, Copilot, Gemini CLI, Codex, etc.). Read this before committing any change.
 
 ## Project Overview
 
@@ -38,6 +38,8 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 3. Read the issue entirely — understand its type (US/BUG/TASK/SPIKE) and the Acceptance Criteria.
 4. Read `docs/pdlc.md` — understand the PDLC and the Definition of Done in this project.
 5. Read all files mentioned in the issue's technical context.
+5a. **Spec snapshot**: the first commit of the branch copies the approved spec to `docs/specs/<N>-<slug>/spec.md` (`gh issue view <N> --json body --jq .body`). Solo projects keep the intent (problem, options, chosen option) as a section at the top of the same file.
+5b. **Plan**: the second commit adds `docs/specs/<N>-<slug>/plan.md`, before any code, with a `## Files` section listing every file you will change (tests included). If the issue has `risk:high`, stop here and ask the PM to review the plan.
 6. Implement the **minimum viable change** that satisfies the ACs — do not refactor beyond scope.
 7. Run tests: `{{TEST_COMMAND}}`
 8. Run typecheck (if applicable): `{{TYPECHECK_COMMAND}}`
@@ -95,7 +97,7 @@ planning session does NOT count as confirmation.
 
 MUST NOT add `spec:approved` or `stage:development` — these represent final
 human approval or automation output. Adding them manually triggers irreversible
-automation (Jules dispatch, board move).
+automation (stage:development, board move).
 
 MUST NOT manually add `stage:approval` except via the pre-spec'd exception
 below. In the standard flow, `stage:approval` is set after you write a complete
@@ -132,13 +134,25 @@ If `spec:approved` is not present — stop. Go back to the issue, complete the s
 
 ## Pipeline Updates
 
-To add or configure optional agents (Jules, QA Agent, Sentinel) at any time:
+To add or configure optional agents (QA Agent, Sentinel) at any time:
 
 ```bash
 npx create-agentic-pdlc --update
 ```
 
 Run this when the user says anything like "update the pipeline", "update the board", or "configure the agents". It detects what is already configured and interactively sets up what is missing — without touching this file or any user-owned config.
+
+## Risk Labels (PM only)
+
+The PM may mark an issue with a risk label. Agents never apply or remove `risk:*`, `spec:approved` or `human-approved` — the PreToolUse hook blocks it.
+
+| Label | Gate 1 (option) | Gate 2 (spec) | PR |
+|---|---|---|---|
+| `risk:low` | Agent picks the option, records why in the brainstorming comment, and continues | `risk-gate.yml` applies `spec:approved` once every required section is filled | Normal flow |
+| none | PM picks | PM applies `spec:approved` | Normal flow |
+| `risk:high` | PM picks | PM applies `spec:approved` | PM reviews before merge |
+
+If both risk labels are present, `risk:high` wins.
 
 ## What NOT to do
 
@@ -147,7 +161,7 @@ Run this when the user says anything like "update the pipeline", "update the boa
 - Never implement beyond the immediate scope of the issue.
 - Never create future-proofing abstractions for hypothetical features.
 - The agent MUST NOT apply these labels under any circumstances (PM only):
-  - `spec:approved`: triggers Jules dispatch + board move to Development.
+  - `spec:approved`: moves the issue to `stage:development` and the card to Development.
   - `qa:approved`: triggers board move to Code Review.
   - `qa:needs-work`: signals the PR requires changes and halts the flow.
 - Never add or remove stage:* labels manually, except: `stage:brainstorming` as the initial label when starting work, or `stage:approval` directly when applying the pre-spec'd exception. All other stage transitions are owned by GitHub Actions automation and the PM.

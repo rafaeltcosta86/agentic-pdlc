@@ -38,6 +38,8 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 3. Read the issue entirely — understand type and Acceptance Criteria.
 4. Read all files mentioned in the issue's technical context.
 5. Present problem summary + 2–3 solution options. **Stop and wait for PM choice.**
+5a. **Spec snapshot**: the first commit of the branch copies the approved spec to `docs/specs/<N>-<slug>/spec.md` (`gh issue view <N> --json body --jq .body`). Solo projects keep the intent (problem, options, chosen option) as a section at the top of the same file.
+5b. **Plan**: the second commit adds `docs/specs/<N>-<slug>/plan.md`, before any code, with a `## Files` section listing every file you will change (tests included). If the issue has `risk:high`, stop here and ask the PM to review the plan.
 6. Once PM selects an approach, write the complete spec into the issue body. Advance to `stage:approval`.
 7. Wait for PM to add `spec:approved`. Then implement the **minimum viable change** that satisfies the ACs.
 8. Run tests: `{{TEST_COMMAND}}`
@@ -122,6 +124,18 @@ in the current conversation turn.
 MUST NOT add `spec:approved` or any approval-trigger label under any circumstances.
 
 Each stage transition requires a fresh explicit signal from the user in the same session.
+
+## Risk Labels (PM only)
+
+The PM may mark an issue with a risk label. Agents never apply or remove `risk:*`, `spec:approved` or `human-approved` — the PreToolUse hook blocks it.
+
+| Label | Gate 1 (option) | Gate 2 (spec) | PR |
+|---|---|---|---|
+| `risk:low` | Agent picks the option, records why in the brainstorming comment, and continues | `risk-gate.yml` applies `spec:approved` once every required section is filled | Normal flow |
+| none | PM picks | PM applies `spec:approved` | Normal flow |
+| `risk:high` | PM picks | PM applies `spec:approved` | PM reviews before merge |
+
+If both risk labels are present, `risk:high` wins.
 
 ## What NOT to Do
 
