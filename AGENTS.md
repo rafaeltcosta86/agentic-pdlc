@@ -1,7 +1,7 @@
 # agentic-pdlc — AI Agent Instructions
 
 This template is the contract between the project and any external AI agent 
-(Claude Code, Cursor, Copilot, Jules, Codex, Sweep, etc.). Read this before committing any change.
+(Claude Code, Cursor, Copilot, Gemini CLI, Codex, etc.). Read this before committing any change.
 
 ## Project Overview
 
@@ -29,15 +29,18 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 0. **Identity**: Always prefix your GitHub comments with `🤖 **Agent:** ` to distinguish yourself.
 1. **Stage Check**: Before applying any label or taking any action, run `gh issue view <N> --json labels,title` to determine the issue's current stage. State: *"Issue #N — [title] — is currently at `<stage>`. Requesting confirmation to advance to `<next>`."* Wait for an explicit stage-advancement signal in this conversation turn. A prioritization signal ("work on X", "tackle X next") does **not** count as confirmation — only an explicit signal counts (e.g. "start brainstorming", "yes advance", "go"). **Exceptions — skip this step and proceed directly**:
    - `spec:approved` → begin implementation (gate already passed)
-   - `stage:development` or `stage:testing` → issue is owned by automation; do not intervene unless explicitly asked to fix a specific problem
+   - `stage:development` → issue is in the build loop (code + tests); do not intervene unless explicitly asked to fix a specific problem. `stage:testing` is a legacy label: treat it like `stage:development` and never apply it.
    - `stage:approval` → spec already written; wait for PM to add `spec:approved` before doing anything
 2. **Initial State**: Apply the `stage:brainstorming` label using the GitHub CLI (`gh issue edit <N> --add-label "stage:brainstorming"`). **Exception — pre-spec'd issue**: if the issue body already contains all required spec sections (`## Problem`, `## Solution`, `## Acceptance Criteria`, `## Edge Cases`, `## Out of Scope`, `## Files to Modify`) — all present and non-empty — apply `stage:approval` directly in a single call instead, skipping `stage:brainstorming` and `stage:detailing`.
 3. Read the issue entirely — understand its type (US/BUG/TASK/SPIKE) and the Acceptance Criteria.
 4. Read `docs/pdlc.md` — understand the PDLC and the Definition of Done in this project.
 5. Read all files mentioned in the issue's technical context.
+5a. **Spec snapshot**: the first commit of the branch copies the approved spec to `docs/specs/<N>-<slug>/spec.md` (`gh issue view <N> --json body --jq .body`). Solo projects keep the intent (problem, options, chosen option) as a section at the top of the same file.
+5b. **Plan**: the second commit adds `docs/specs/<N>-<slug>/plan.md`, before any code, with a `## Files` section listing every file you will change (tests included). If the issue has `risk:high`, stop here and ask the PM to review the plan.
 6. Implement the **minimum viable change** that satisfies the ACs — do not refactor beyond scope.
 7. Run tests: `echo "No tests/build needed."`
 8. Run typecheck: `echo "No typecheck needed."`
+8a. **Polish**: before the PR, review the diff in a fresh context against `REVIEW.md` and apply only its "Necessary polish" items, in at most one `polish:` commit. In Claude Code, run the `polisher` subagent (`.claude/agents/polisher.md`); elsewhere, start a new session with no history of the build and give it the same instructions. Blocking problems go back to the build, not into the polish commit.
 9. Create a Pull Request with `Closes #N` in the body — automation moves the board.
 
 ## Spec Format
@@ -76,6 +79,18 @@ When writing or rewriting an issue body during detailing, include ALL sections b
 ## Files to Modify
 - `path/to/file` — what changes
 ```
+
+## Risk Labels (PM only)
+
+The PM may mark an issue with a risk label. Agents never apply or remove `risk:*`, `spec:approved` or `human-approved` — the PreToolUse hook blocks it.
+
+| Label | Gate 1 (option) | Gate 2 (spec) | PR |
+|---|---|---|---|
+| `risk:low` | Agent picks the option, records why in the brainstorming comment, and continues | `risk-gate.yml` applies `spec:approved` once every required section is filled | Normal flow |
+| none | PM picks | PM applies `spec:approved` | Normal flow |
+| `risk:high` | PM picks | PM applies `spec:approved` | PM reviews before merge |
+
+If both risk labels are present, `risk:high` wins.
 
 ## What NOT to do
 

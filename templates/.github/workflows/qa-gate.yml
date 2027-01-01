@@ -38,7 +38,7 @@ jobs:
           fi
 
           if echo "$PR_LABELS" | grep -qx "infra:qa-broken"; then
-            echo "❌ QA Gate: infra:qa-broken — GitHub Models API unreachable. Manual QA review required before merge."
+            echo "❌ QA Gate: infra:qa-broken — Gemini API unreachable or GEMINI_API_KEY missing. Manual QA review required before merge."
             exit 1
           fi
 

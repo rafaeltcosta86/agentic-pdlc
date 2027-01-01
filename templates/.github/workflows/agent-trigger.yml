@@ -1,6 +1,7 @@
 name: Trigger Implementation Agent
 
-# Triggers when spec:approved is added to an issue (Gate 2)
+# Triggers when spec:approved is added to an issue (Gate 2): moves the issue to
+# stage:development so the main agent that wrote the spec can implement it.
 # or when an architecture-violation issue is modified (Sentinel flow)
 on:
   issues:
@@ -8,13 +9,12 @@ on:
 
 jobs:
   trigger-implementation-agent:
-    name: Trigger {{IMPLEMENTATION_AGENT_NAME}} for implementation
+    name: Advance issue to stage:development
     # Runs only when spec:approved is added
     if: github.event.label.name == 'spec:approved'
     runs-on: ubuntu-latest
     permissions:
       issues: write
-      pull-requests: write
       contents: read
     env:
       PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
@@ -48,19 +48,6 @@ jobs:
               labels: ['stage:development']
             });
 
-      - name: Add agent label via PAT
-        if: ${{ env.PROJECT_TOKEN != '' && !contains('{{IMPLEMENTATION_AGENT_LABEL}}', '{{') }}
-        uses: actions/github-script@v8
-        with:
-          github-token: ${{ env.PROJECT_TOKEN }}
-          script: |
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.payload.issue.number,
-              labels: ['{{IMPLEMENTATION_AGENT_LABEL}}']
-            });
-
       - name: Move board card to Development
         if: ${{ env.PROJECT_TOKEN != '' && env.PROJECT_ID != '' }}
         continue-on-error: true
@@ -83,41 +70,8 @@ jobs:
                    v: { singleSelectOptionId: process.env.STATUS_DEVELOPMENT } });
             console.log(`Issue #${number} → Development`);
 
-      - name: Comment on issue to trigger agent and prevent race conditions
-        if: ${{ !contains('{{IMPLEMENTATION_AGENT_LABEL}}', '{{') && vars.JULES_ENABLED == 'true' }}
-        uses: actions/github-script@v8
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const issueNumber = context.payload.issue.number;
-            const issueTitle = context.payload.issue.title;
-
-            const body = [
-              `🤖 **Agentic PDLC Orchestrator:** I have dispatched the implementation agent. Please wait for the Pull Request and avoid making concurrent commits on this task to prevent race conditions.`,
-              '',
-              `{{AGENT_HANDLE}} The spec for this issue has been approved. Please implement it exactly as described in the body above.`,
-              '',
-              '**Mandatory steps before you begin:**',
-              '1. `git fetch origin && git checkout main && git pull` — always start from the current HEAD',
-              '2. Read `AGENTS.md` — mandatory rules for agents in this repository',
-              '3. Read `docs/pdlc.md` — Definition of Done and invariants reference',
-              '',
-              '**Rules:**',
-              '- Implement strictly what the Acceptance Criteria describes',
-              '- Run `{{TEST_COMMAND}}` before opening the Pull Request',
-              `- Include \`Closes #${issueNumber}\` in the PR body`,
-              '- Create a descriptive branch branching from `main`',
-            ].join('\n');
-
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: issueNumber,
-              body,
-            });
-
   trigger-agent-on-violation:
-    name: Trigger {{IMPLEMENTATION_AGENT_NAME}} for architecture violation
+    name: Flag architecture violation
     # Runs when architecture-violation is added (Sentinel flow)
     if: github.event.label.name == 'architecture-violation'
     runs-on: ubuntu-latest
@@ -126,8 +80,7 @@ jobs:
       pull-requests: write
       contents: read
     steps:
-      - name: Comment on issue to trigger agent
-        if: ${{ !contains('{{IMPLEMENTATION_AGENT_LABEL}}', '{{') && vars.JULES_ENABLED == 'true' }}
+      - name: Comment on issue
         uses: actions/github-script@v8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -135,7 +88,7 @@ jobs:
             const issueNumber = context.payload.issue.number;
 
             const body = [
-              `{{AGENT_HANDLE}} Please fix the architecture violation described in this issue.`,
+              `⚠️ **Architecture violation detected.** Please fix the issue described above.`,
               '',
               '**Mandatory steps before you begin:**',
               '1. `git fetch origin && git checkout main && git pull` — always start from the current HEAD',
