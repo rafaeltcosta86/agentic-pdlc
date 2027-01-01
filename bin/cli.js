@@ -350,7 +350,10 @@ async function offerProductionEnvironment(repo, owner) {
     '\n  Criar o environment "producao" com você como aprovador obrigatório dos deploys em produção? Projeto solo pode pular: o merge já autoriza. (s/N): ',
     '\n  ¿Crear el environment "producao" contigo como aprobador obligatorio de los deploys a producción? Proyecto individual puede omitirlo: el merge ya autoriza. (s/N): '
   ))).trim().toLowerCase();
-  if (!['y', 'yes', 's', 'sim', 'si', 'sí'].includes(answer)) return;
+  if (!['y', 'yes', 's', 'sim', 'si', 'sí'].includes(answer)) {
+    console.log(`  ${t('Skipped. To add it later: Settings → Environments → New environment → producao → Required reviewers.', 'Pulado. Para criar depois: Settings → Environments → New environment → producao → Required reviewers.', 'Omitido. Para crearlo después: Settings → Environments → New environment → producao → Required reviewers.')}`);
+    return;
+  }
   try {
     const ownerId = execFileSync('gh', ['api', `users/${owner}`, '--jq', '.id'], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim();
     execFileSync('gh', ['api', `repos/${repo}/environments/producao`, '--method', 'PUT', '--input', '-'],
@@ -1029,7 +1032,7 @@ function resolveMode(args) {
 }
 
 // Export for testing
-if (typeof module !== 'undefined') module.exports = { resolveMode, installReviewKit, migrateQaAgentToGemini, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
+if (typeof module !== 'undefined') module.exports = { PDLC_LABELS, resolveMode, installReviewKit, migrateQaAgentToGemini, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
 
 // ─── runLiteSetup ─────────────────────────────────────────────────────────────
 
