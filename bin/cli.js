@@ -153,6 +153,7 @@ const i18n = {
   update_sentinel_ask: t("  Activate? CodeRabbit applies 'architecture-violation' label when violations are detected. (Y/n): ", "  Ativar? CodeRabbit aplica a label 'architecture-violation' quando detecta violações. (S/n): ", "  ¿Activar? CodeRabbit aplica la etiqueta 'architecture-violation' cuando detecta violaciones. (S/n): "),
   configuring_protection: t('[3/3] Configuring branch protection...', '[3/3] Configurando proteção de branch...', '[3/3] Configurando protección de rama...'),
   protection_ok: t('✅ Branch protection set — required checks: PDLC Stage Gate, QA Gate, Spec Snapshot, Review Verifier, Merge Gate. Auto-merge enabled.', '✅ Proteção de branch configurada — checks obrigatórios: PDLC Stage Gate, QA Gate, Spec Snapshot, Review Verifier, Merge Gate. Auto-merge ligado.', '✅ Protección de rama configurada — checks requeridos: PDLC Stage Gate, QA Gate, Spec Snapshot, Review Verifier, Merge Gate. Auto-merge activado.'),
+  automerge_warn: t('⚠️  Could not turn on "Allow auto-merge" (needs admin). Turn it on in Settings → General, or merge PRs by hand.', '⚠️  Não consegui ligar o "Allow auto-merge" (precisa de admin). Ligue em Settings → General, ou mescle os PRs manualmente.', '⚠️  No se pudo activar "Allow auto-merge" (requiere admin). Actívelo en Settings → General, o fusione los PRs manualmente.'),
   protection_warn: t(
     '⚠️  Branch protection requires admin access — could not be set automatically.\n\n     What it does: prevents PRs from merging unless these CI checks pass:\n       • "PDLC Stage Gate" — blocks merge if the linked issue lacks spec:approved\n       • "QA Gate"         — blocks merge if automated QA checks failed\n\n     Without it: the workflow still runs, but PRs can be merged without approval.\n\n     To enable: Settings → Branches → main → Required status checks\n     Add: "PDLC Stage Gate" and "QA Gate"',
     '⚠️  Proteção de branch requer acesso de admin — não pôde ser configurada automaticamente.\n\n     O que faz: impede que PRs sejam mergeados sem que esses checks de CI passem:\n       • "PDLC Stage Gate" — bloqueia merge se a issue não tiver spec:approved\n       • "QA Gate"         — bloqueia merge se os checks automáticos de QA falharem\n\n     Sem ela: o workflow continua funcionando, mas PRs podem ser mergeados sem aprovação.\n\n     Para ativar: Settings → Branches → main → Required status checks\n     Adicionar: "PDLC Stage Gate" e "QA Gate"',
@@ -371,8 +372,11 @@ async function setBranchProtection(repo, requiredChecks) {
     // Merge Gate turns on auto-merge per PR; the repository must allow it.
     try {
       execFileSync('gh', ['api', `repos/${repo}`, '--method', 'PATCH', '-F', 'allow_auto_merge=true'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    } catch (_) { /* reported by Merge Gate on the first PR */ }
-    console.log(`  ${green}${i18n.protection_ok}${reset}`);
+      console.log(`  ${green}${i18n.protection_ok}${reset}`);
+    } catch (_) {
+      console.log(`  ${green}${i18n.protection_ok.replace(/ Auto-merge .*$/, '')}${reset}`);
+      console.log(`  ${yellow}${i18n.automerge_warn}${reset}`);
+    }
   } catch (_) {
     console.log(`  ${yellow}${i18n.protection_warn}${reset}`);
   }
