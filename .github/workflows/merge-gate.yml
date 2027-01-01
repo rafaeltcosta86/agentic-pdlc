@@ -25,7 +25,7 @@ jobs:
         with:
           # A merge made with GITHUB_TOKEN does not trigger push workflows (e.g. deploy on main),
           # so PROJECT_TOKEN is preferred when it exists.
-          github-token: ${{ env.PROJECT_TOKEN != '' && env.PROJECT_TOKEN || secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.PROJECT_TOKEN || secrets.GITHUB_TOKEN }}
           script: |
             const { owner, repo } = context.repo;
             const pr = context.payload.pull_request;
