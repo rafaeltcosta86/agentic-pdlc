@@ -100,7 +100,7 @@ jobs:
           CUT_NOTE=""
           if [ "$(git diff "$BASE...$HEAD" | wc -c)" -gt "$MAX_DIFF" ]; then
             TRUNCATED=" (diff truncated to ${MAX_DIFF} characters)"
-            CUT_NOTE="The diff below was cut at ${MAX_DIFF} characters, so some changed files are not shown. Never report a test, file or change as missing unless CHANGED FILES shows it is absent."
+            CUT_NOTE="The diff below was cut at ${MAX_DIFF} characters, so some changed files are not shown. Truncation alone does not show that a file or test file is absent: every path in CHANGED FILES exists in this PR. You may still report missing behavior or test cases when the visible content supports it."
           fi
 
           PR_BODY=$(gh pr view "$PR_NUMBER" --json body --jq '.body // ""')
