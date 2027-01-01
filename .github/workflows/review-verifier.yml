@@ -39,14 +39,20 @@ jobs:
         run: |
           if [ "$RELEVANT" = "true" ]; then echo "review=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "review=false" >> "$GITHUB_OUTPUT"
-          LABELS=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '[.[].name] | join(",")')
-          case ",$LABELS," in
-            *,review:passed,*) echo "Current verdict: PASS"; exit 0 ;;
-            *,review:needs-work,*)
-              case ",$LABELS," in *,hotfix,*) echo "Current verdict: FAIL (hotfix, not blocking)"; exit 0 ;; esac
-              echo "Current verdict: FAIL"; exit 1 ;;
-            *) echo "No verdict yet (or the review broke). The review run decides."; exit 1 ;;
-          esac
+          # A review may still be running for this head: wait for its verdict (up to ~10 min),
+          # so both check runs of this commit end with the same result.
+          for i in $(seq 1 30); do
+            LABELS=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '[.[].name] | join(",")')
+            case ",$LABELS," in
+              *,review:passed,*) echo "Current verdict: PASS"; exit 0 ;;
+              *,review:needs-work,*)
+                case ",$LABELS," in *,hotfix,*) echo "Current verdict: FAIL (hotfix, not blocking)"; exit 0 ;; esac
+                echo "Current verdict: FAIL"; exit 1 ;;
+              *,infra:review-broken,*) echo "Current verdict: review broke, human review required"; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "No verdict on this PR. Push a commit or re-run the review."; exit 1
 
       - uses: actions/checkout@v5.0.1
         if: steps.gate.outputs.review == 'true'
@@ -117,7 +123,7 @@ jobs:
             STATUS=$(curl -s -o /tmp/response.json -w '%{http_code}' -X POST \
               "https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent" \
               -H "x-goog-api-key: ${GEMINI_API_KEY}" -H "Content-Type: application/json" \
-              --data-binary @/tmp/request.json --max-time 90 || echo 000)
+              --data-binary @/tmp/request.json --max-time 150) || STATUS=000
             echo "Attempt $attempt: HTTP $STATUS"
             if [ "$STATUS" = "200" ]; then OK=true; break; fi
             head -c 300 /tmp/response.json 2>/dev/null || true; echo
