@@ -142,7 +142,7 @@ No investigation, no skill invocation, no code reading happens before `stage:bra
 
 ### 0.1 PR Stage Gate — Non-Negotiable
 
-**NEVER run `gh pr create` unless the linked issue has label `stage:approval`.**
+**NEVER run `gh pr create` unless the linked issue has label `spec:approved` (added by the human PM only).** `stage:approval` only means the spec is written and waiting for the PM — it does not authorize a PR.
 
 The PreToolUse hook enforces this automatically and will block the command. The only bypass is a branch prefixed with `hotfix/` — which requires explicit PM instruction, never agent self-authorization.
 
