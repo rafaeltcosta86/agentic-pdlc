@@ -312,3 +312,10 @@ describe('migrateQaAgentToGemini', () => {
     assert.equal(fs.readFileSync(wf(target), 'utf8'), 'mine');
   });
 });
+
+describe('PDLC_LABELS', () => {
+  it('includes type:incident', () => {
+    const { PDLC_LABELS } = require('../bin/cli.js');
+    assert.ok(PDLC_LABELS.some(l => l.name === 'type:incident'));
+  });
+});

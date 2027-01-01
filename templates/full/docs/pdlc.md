@@ -82,6 +82,7 @@ REPO         = {{REPO_OWNER}}/{{REPO_NAME}}
 | `type:task` | Issue | Yellow | Operational/non-functional change — full flow |
 | `type:bug` | Issue | Red | Something broken — full flow |
 | `type:spike` | Issue | Gray | Research/evaluation — never reaches Development |
+| `type:incident` | Issue | Red | Production incident — grave: hotfix + root-cause issue; not grave: full flow |
 | `risk:low` | Issue | Light green | PM only — agent picks Gate 1 option; spec auto-approved when complete |
 | `risk:high` | Issue | Red | PM only — PM approves every gate, including the PR |
 
@@ -108,6 +109,7 @@ The `type:*` label is the authoritative signal — set automatically by the agen
 | `type:task` | brainstorming → Gate 1 → detailing → approval |
 | `type:bug` | brainstorming → Gate 1 → detailing → approval |
 | `type:spike` | brainstorming → Gate 1 → detailing → conclusion comment (never reaches Development) |
+| `type:incident` | grave: `hotfix/` now + new root-cause issue at Gate 1 · not grave: brainstorming → Gate 1 → detailing → approval |
 
 If no `type:*` label present and agent confidence < 85%, defaults to `type:feature` (safe fallback — never skips gates by omission).
 

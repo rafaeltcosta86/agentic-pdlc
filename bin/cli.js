@@ -210,6 +210,7 @@ const PDLC_LABELS = [
   { name: 'review:passed',          color: '0e8a16', description: 'Review Verifier found nothing blocking' },
   { name: 'review:needs-work',      color: 'd93f0b', description: 'Review Verifier found a blocking problem' },
   { name: 'infra:review-broken',    color: 'F97316', description: 'Review Verifier failed to run — human review required' },
+  { name: 'type:incident',          color: 'b60205', description: 'Production incident — grave: hotfix + root-cause issue; not grave: full cycle' },
 ];
 
 const QA_LABELS = [
@@ -339,6 +340,27 @@ function installHook(sourceDir, targetDir) {
         }]
       }
     }, null, 2) + '\n');
+  }
+}
+
+// Optional production gate: a 'producao' environment whose deployments wait for the repo owner.
+async function offerProductionEnvironment(repo, owner) {
+  const answer = (await askQuestion(t(
+    '\n  Create a "producao" environment with you as required approver for production deploys? Solo projects can skip: the merge already authorizes. (y/N): ',
+    '\n  Criar o environment "producao" com você como aprovador obrigatório dos deploys em produção? Projeto solo pode pular: o merge já autoriza. (s/N): ',
+    '\n  ¿Crear el environment "producao" contigo como aprobador obligatorio de los deploys a producción? Proyecto individual puede omitirlo: el merge ya autoriza. (s/N): '
+  ))).trim().toLowerCase();
+  if (!['y', 'yes', 's', 'sim', 'si', 'sí'].includes(answer)) {
+    console.log(`  ${t('Skipped. To add it later: Settings → Environments → New environment → producao → Required reviewers.', 'Pulado. Para criar depois: Settings → Environments → New environment → producao → Required reviewers.', 'Omitido. Para crearlo después: Settings → Environments → New environment → producao → Required reviewers.')}`);
+    return;
+  }
+  try {
+    const ownerId = execFileSync('gh', ['api', `users/${owner}`, '--jq', '.id'], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim();
+    execFileSync('gh', ['api', `repos/${repo}/environments/producao`, '--method', 'PUT', '--input', '-'],
+      { input: JSON.stringify({ reviewers: [{ type: 'User', id: Number(ownerId) }] }), stdio: ['pipe', 'ignore', 'pipe'] });
+    console.log(`  ${green}${t('✅ Environment "producao" created. Use `environment: producao` in your deploy job.', '✅ Environment "producao" criado. Use `environment: producao` no seu job de deploy.', '✅ Environment "producao" creado. Usa `environment: producao` en tu job de deploy.')}${reset}`);
+  } catch (_) {
+    console.log(`  ${yellow}${t('⚠️  Could not create the environment (private repos on the Free plan do not support required reviewers). Manual: Settings → Environments → New environment → producao → Required reviewers.', '⚠️  Não foi possível criar o environment (repos privados no plano Free não têm aprovador obrigatório). Manual: Settings → Environments → New environment → producao → Required reviewers.', '⚠️  No se pudo crear el environment (repos privados en el plan Free no tienen aprobador obligatorio). Manual: Settings → Environments → New environment → producao → Required reviewers.')}${reset}`);
   }
 }
 
@@ -792,6 +814,8 @@ async function runFullSetup() {
 
   await setBranchProtection(repo, ['PDLC Stage Gate', 'QA Gate', 'Spec Snapshot', 'Review Verifier', 'Merge Gate']);
 
+  await offerProductionEnvironment(repo, repoOwner);
+
   console.log(`\n${yellow}${i18n.scaffolding}${reset}`);
   scaffoldFullTemplates(sourceDir, targetDir, projectId, statusFieldId, optionMap, repoOwner, repoName);
 
@@ -1008,7 +1032,7 @@ function resolveMode(args) {
 }
 
 // Export for testing
-if (typeof module !== 'undefined') module.exports = { resolveMode, installReviewKit, migrateQaAgentToGemini, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
+if (typeof module !== 'undefined') module.exports = { PDLC_LABELS, resolveMode, installReviewKit, migrateQaAgentToGemini, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
 
 // ─── runLiteSetup ─────────────────────────────────────────────────────────────
 
