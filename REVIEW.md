@@ -25,3 +25,4 @@ When an item fits both lists, "Blocks the merge" wins.
 - Anything a linter or formatter already enforces.
 - Refactors outside the files the plan lists.
 - "Could be more generic" when the spec does not ask for it.
+- Whether a version of an action, package or tool exists. CI resolves it and fails on its own if it does not; a reviewer model may not know recent releases.
