@@ -1,0 +1,84 @@
+name: Spec Snapshot
+
+# Every PR that closes a feature, bug or task issue carries the approved spec and the
+# implementation plan as files: docs/specs/<N>-<slug>/spec.md and plan.md.
+# The spec is the issue body copied at the start of the build; the plan lists the files
+# the agent intends to change under "## Files".
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+jobs:
+  spec-snapshot:
+    name: Spec Snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check spec.md and plan.md
+        uses: actions/github-script@v8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const prLabels = pr.labels.map(l => l.name);
+            if (prLabels.includes('hotfix')) { console.log('hotfix — skipped'); return; }
+
+            const nums = [...new Set([...(pr.body || '').matchAll(/(?:closes?|fixes?|resolves?)\s+#(\d+)/gi)].map(m => parseInt(m[1])))];
+            if (nums.length === 0) { console.log('No linked issue — PDLC Stage Gate handles this case'); return; }
+
+            const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
+            const paths = files.filter(f => f.status !== 'removed').map(f => f.filename);
+
+            const readFile = async (path) => {
+              try {
+                const { data } = await github.rest.repos.getContent({ owner, repo, path, ref: pr.head.sha });
+                return Buffer.from(data.content, 'base64').toString('utf8');
+              } catch { return null; }
+            };
+            const norm = (t) => (t || '').replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim();
+
+            const errors = [];
+            const drift = [];
+            for (const n of nums) {
+              let issue;
+              try { ({ data: issue } = await github.rest.issues.get({ owner, repo, issue_number: n })); }
+              catch { errors.push(`#${n}: could not read the issue.`); continue; }
+              const types = issue.labels.map(l => l.name);
+              if (types.includes('type:spike')) continue;
+
+              const dir = `docs/specs/${n}-`;
+              const specPath = paths.find(p => (p.startsWith(dir) || p.startsWith(`docs/specs/${n}/`)) && p.endsWith('/spec.md'));
+              const planPath = paths.find(p => (p.startsWith(dir) || p.startsWith(`docs/specs/${n}/`)) && p.endsWith('/plan.md'));
+
+              if (!specPath) {
+                errors.push(`#${n}: missing \`docs/specs/${n}-<slug>/spec.md\`. Create it as the first commit of the branch with \`gh issue view ${n} --json body --jq .body > docs/specs/${n}-<slug>/spec.md\`.`);
+              } else {
+                const spec = await readFile(specPath);
+                if (norm(spec) !== norm(issue.body)) drift.push(`#${n}`);
+              }
+
+              if (!planPath) {
+                errors.push(`#${n}: missing \`docs/specs/${n}-<slug>/plan.md\`. Commit it before any code, with a \`## Files\` section listing every file you will change.`);
+              } else {
+                const plan = await readFile(planPath) || '';
+                const m = plan.match(/^##\s+Files\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/m);
+                if (!m || norm(m[1]).length === 0) errors.push(`#${n}: \`${planPath}\` has no \`## Files\` section, or it is empty.`);
+              }
+            }
+
+            const MARKER = '<!-- spec-snapshot-drift -->';
+            if (drift.length > 0) {
+              const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pr.number });
+              const body = `${MARKER}\n🤖 **Spec Snapshot:** the issue body changed after the spec was copied into this PR (${drift.join(', ')}). Check that the change is intended and refresh \`spec.md\` if it is.`;
+              const prev = comments.find(c => c.body && c.body.includes(MARKER));
+              if (prev) await github.rest.issues.updateComment({ owner, repo, comment_id: prev.id, body });
+              else await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+            }
+
+            if (errors.length > 0) core.setFailed('❌ Spec Snapshot:\n' + errors.join('\n'));
+            else console.log('✅ spec.md and plan.md present for all linked issues');

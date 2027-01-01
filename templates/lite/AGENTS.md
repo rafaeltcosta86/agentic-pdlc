@@ -38,6 +38,8 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 3. Read the issue entirely — understand type and Acceptance Criteria.
 4. Read all files mentioned in the issue's technical context.
 5. Present problem summary + 2–3 solution options. **Stop and wait for PM choice.**
+5a. **Spec snapshot**: the first commit of the branch copies the approved spec to `docs/specs/<N>-<slug>/spec.md` (`gh issue view <N> --json body --jq .body`). Solo projects keep the intent (problem, options, chosen option) as a section at the top of the same file.
+5b. **Plan**: the second commit adds `docs/specs/<N>-<slug>/plan.md`, before any code, with a `## Files` section listing every file you will change (tests included). If the issue has `risk:high`, stop here and ask the PM to review the plan.
 6. Once PM selects an approach, write the complete spec into the issue body. Advance to `stage:approval`.
 7. Wait for PM to add `spec:approved`. Then implement the **minimum viable change** that satisfies the ACs.
 8. Run tests: `{{TEST_COMMAND}}`

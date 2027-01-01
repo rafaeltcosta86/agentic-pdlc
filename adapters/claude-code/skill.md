@@ -197,5 +197,12 @@ Once approved, detail the solution directly into the GitHub Issue body. Always r
 ### 3. Handoff
 Do not write code before `spec:approved`. Refine the spec so the PM can apply `spec:approved`. That label moves the issue to `stage:development` via `agent-trigger.yml`, and then you implement the spec yourself, strictly within its Acceptance Criteria.
 
+### 3.1 Starting the Build (after `spec:approved`)
+
+1. Branch `feat/<N>-<slug>` from `main`.
+2. First commit: `docs/specs/<N>-<slug>/spec.md`, a copy of the issue body.
+3. Second commit: `docs/specs/<N>-<slug>/plan.md` with `## Files` listing every file you will change. With `risk:high`, stop and ask the PM to review the plan.
+4. Implement, run tests, open the PR with `Closes #N`. The `Spec Snapshot` check requires both files.
+
 ### 4. Moving the Board (Upstream States)
 See **Section 0** above for the mandatory label commands at each state transition.
