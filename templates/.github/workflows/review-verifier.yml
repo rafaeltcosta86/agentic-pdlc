@@ -25,18 +25,36 @@ permissions:
 jobs:
   verify:
     name: Review Verifier
-    # Label events re-run only for `hotfix`; edits re-run only when a person changed the body (bots like CodeRabbit edit it too).
-    if: >-
-      (github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'edited') ||
-      ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'hotfix') ||
-      (github.event.action == 'edited' && github.event.changes.body != null && github.event.sender.type != 'Bot')
     runs-on: ubuntu-latest
     steps:
+      # Label events re-review only for `hotfix`; edits only when a person changed the body (bots like
+      # CodeRabbit edit it too). Any other event must not skip the job: a skipped job counts as a passing
+      # required check and would hide an earlier FAIL. It repeats the verdict already on the PR instead.
+      - name: Repeat the current verdict (event needs no new review)
+        id: gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RELEVANT: ${{ ((github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'edited') || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'hotfix') || (github.event.action == 'edited' && github.event.changes.body != null && github.event.sender.type != 'Bot')) && 'true' || 'false' }}
+        run: |
+          if [ "$RELEVANT" = "true" ]; then echo "review=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "review=false" >> "$GITHUB_OUTPUT"
+          LABELS=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '[.[].name] | join(",")')
+          case ",$LABELS," in
+            *,review:passed,*) echo "Current verdict: PASS"; exit 0 ;;
+            *,review:needs-work,*)
+              case ",$LABELS," in *,hotfix,*) echo "Current verdict: FAIL (hotfix, not blocking)"; exit 0 ;; esac
+              echo "Current verdict: FAIL"; exit 1 ;;
+            *) echo "No verdict yet (or the review broke). The review run decides."; exit 1 ;;
+          esac
+
       - uses: actions/checkout@v5.0.1
+        if: steps.gate.outputs.review == 'true'
         with:
           fetch-depth: 0
 
       - name: Verify against REVIEW.md
+        if: steps.gate.outputs.review == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
