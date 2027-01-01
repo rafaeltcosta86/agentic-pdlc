@@ -42,7 +42,7 @@ REPO         = {{REPO_OWNER}}/{{REPO_NAME}}
 | Phase | Responsible |
 |---|---|
 | 💡 → 📐 (upstream) | Claude (or ideation agent) in conversational session |
-| ⚙️ → 🔀 (downstream) | {{IMPLEMENTATION_AGENT}} (e.g. Jules `@google-labs-jules`) |
+| ⚙️ → 🔀 (downstream) | The same agent that wrote the spec, after `spec:approved` |
 | 👁 Code Review / PR | Human (you) |
 | Automatic transitions | GitHub Actions |
 
@@ -80,7 +80,7 @@ Format: *"Option X"* or *"Go with B"* or *"Approved — proceed with option X."*
 
 **Gate 2 — Tech Lead (Spec):**
 You add the `spec:approved` label to the issue after reviewing the technical spec in the body.
-This triggers the implementation agent via `agent-trigger.yml`.
+`agent-trigger.yml` then moves the issue to `stage:development`, and the agent that wrote the spec implements it.
 
 ## Shortcuts by Type
 

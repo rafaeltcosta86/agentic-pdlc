@@ -1,7 +1,7 @@
 # agentic-pdlc — AI Agent Instructions
 
 This template is the contract between the project and any external AI agent 
-(Claude Code, Cursor, Copilot, Jules, Codex, Sweep, etc.). Read this before committing any change.
+(Claude Code, Cursor, Copilot, Gemini CLI, Codex, etc.). Read this before committing any change.
 
 ## Project Overview
 

@@ -5,7 +5,7 @@ This project uses automated agents beyond the spec gate:
 
 | Agent | Role | Trigger |
 |---|---|---|
-| Implementation Agent (Jules or custom) | Implements spec after `spec:approved` | `agent-trigger.yml` |
+| Main agent (the one that wrote the spec) | Implements the spec after `spec:approved` | `agent-trigger.yml` moves the issue to `stage:development` |
 | QA Agent | Verifies PR against ACs via GitHub Models | `project-automation.yml` Variant B |
 | Sentinel | Architecture audit via Gemini Code Assist CI | `architecture-violation` label |
 
@@ -21,7 +21,7 @@ Column Option IDs and Project IDs are documented in `docs/pdlc.md`.
 Read `docs/pdlc.md` for the full board layout, column IDs, and label reference.
 
 **Pipeline Updates:**
-To add or configure optional agents (Jules, QA Agent, Sentinel):
+To add or configure optional agents (QA Agent, Sentinel):
 ```bash
 npx create-agentic-pdlc --update
 ```

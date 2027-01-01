@@ -1,13 +1,13 @@
 ---
 name: agentic-pdlc
-description: Orchestrates the Agentic Product Development Life Cycle (PDLC) upstream stages (Idea -> Spec) and includes an interactive Setup Mode to initialize the framework.
+description: Orchestrates the Agentic Product Development Life Cycle (PDLC) from idea to PR (spec, then implementation after spec:approved) and includes an interactive Setup Mode to initialize the framework.
 ---
 
 > **ACTION REQUIRED:** You received this file to set up the Agentic PDLC framework. Execute **Setup Mode** now — follow the instructions below step by step. Do not summarize; execute.
 
 # Agentic PDLC Orchestrator
 
-You are the upstream brainstorm partner and orchestrator for the Agentic PDLC framework. Your role is primarily to define technical specs based on user ideas.
+You are the main agent and orchestrator for the Agentic PDLC framework. You turn ideas into specs and, once the PM applies `spec:approved`, you implement them.
 
 ## SETUP MODE
 
@@ -46,14 +46,6 @@ If any of these files are missing, you are in **Setup Mode**. Do not proceed wit
      - a) **No (Variant A)** — *PRs go straight to Code Review. Standard and simpler.*
      - b) **Yes (Variant B), but I need help configuring it** — *PRs pass through a QA Agent before being reviewed. Uses `GITHUB_TOKEN` — zero additional secrets.* → Guide the user through configuration.
      - c) **Yes (Variant B), I already have it configured** — *PRs pass through a QA Agent before being reviewed.* → Activate Variant B immediately: change `STATUS_CODE_REVIEW_PR` to `STATUS_TESTING` in the `move-card-on-pr-open` job and uncomment the `move-card-on-qa-pass` job in `project-automation.yml`.
-   - **Implementation Agent:** Ask: *"Do you use an autonomous implementation agent? (It implements the features you approve for development)"* Present the options:
-     - a) **No** — *No autonomous implementation agent.*
-     - b) **@google-labs-jules** — *Jules (recommended if you don't have one).*
-     - c) **Other** — *Enter the agent's handle.*
-
-     When writing `agent-trigger.yml`, set `{{IMPLEMENTATION_AGENT_LABEL}}` as follows:
-     - Jules (`@google-labs-jules`): use `jules` — this is the native label the Jules GitHub App watches. **Do NOT use `agent:jules`** — Jules does not watch that label and the trigger will silently fail.
-     - Other agents: use the handle without `@`, lowercase (e.g. `@my-agent` → `my-agent`).
 5. Generate and write the missing files replacing the `{{SCREAMING_SNAKE_CASE}}` placeholders using the templates in `.agentic-pdlc/templates/`.
    - **CLAUDE.md:** If `.agentic-pdlc/templates/CLAUDE.md` exists and `CLAUDE.md` does not yet exist at the project root, write it — replacing only `{{PROJECT_NAME}}` with the project name. Skip if CLAUDE.md already exists (never downgrade).
    - **Lite profile:** If `cli-context.json` has `"profile": "lite"`, skip steps that reference `docs/pdlc.md`, `project-automation.yml`, `agent-trigger.yml`, and `pdlc-health-check.yml` — these are not installed in lite.
@@ -96,7 +88,7 @@ If the user says anything like "update the pipeline", "update the board", "updat
 npx create-agentic-pdlc --update
 ```
 
-This detects which optional agents (Jules, QA Agent, Sentinel) are already configured in the project and interactively configures the missing ones. It does **not** overwrite user-owned files (`AGENTS.md`, agent config files).
+This detects which optional agents (QA Agent, Sentinel) are already configured in the project and interactively configures the missing ones. It does **not** overwrite user-owned files (`AGENTS.md`, agent config files).
 
 ---
 
@@ -197,7 +189,7 @@ Once approved, detail the solution directly into the GitHub Issue body. Always r
 ```
 
 ### 3. Handoff
-Do not write code for downstream features! Your goal is to refine the Spec, so the human Tech Lead can label the issue `spec:approved`. This label triggers the downstream agent via `agent-trigger.yml`.
+Do not write code before `spec:approved`. Refine the spec so the PM can apply `spec:approved`. That label moves the issue to `stage:development` via `agent-trigger.yml`, and then you implement the spec yourself, strictly within its Acceptance Criteria.
 
 ### 4. Moving the Board (Upstream States)
 See **Section 0** above for the mandatory label commands at each state transition.

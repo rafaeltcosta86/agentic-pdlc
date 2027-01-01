@@ -47,7 +47,7 @@ planning session does NOT count as confirmation.
 
 MUST NOT add `spec:approved` or any approval-trigger label under any
 circumstances — these are set by the PM (human) only, after reviewing the spec
-in the issue body. Adding them triggers irreversible automation (Jules dispatch,
+in the issue body. Adding them triggers irreversible automation (stage:development,
 board move).
 
 MUST NOT add or remove `stage:development`, `spec:approved`, or `qa:*` labels —
