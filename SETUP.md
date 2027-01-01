@@ -74,6 +74,7 @@ In the target repository: Settings → Secrets → Actions
 | Secret | Description |
 |---|---|
 | `PROJECT_TOKEN` | GitHub PAT with `repo` + `project` scopes |
+| `GEMINI_API_KEY` | Google AI Studio API key, used by the Review Verifier and the QA Agent (a model from another vendor than the agent that writes the code). Optional repository variable `GEMINI_MODEL` overrides the default `gemini-flash-latest`. |
 
 ---
 

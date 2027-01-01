@@ -147,8 +147,8 @@ const i18n = {
   update_all_ok: t('All agents configured!', 'Todos os agentes configurados!', '¡Todos los agentes configurados!'),
   update_ask_configure: t('Configure missing agents? (Y/n): ', 'Configurar agentes faltantes? (S/n): ', '¿Configurar agentes faltantes? (S/n): '),
   update_skipped: t('Skipped.', 'Pulado.', 'Omitido.'),
-  update_qa_header: t('— QA Agent (AC verification via GitHub Models — zero secrets) —', '— QA Agent (verificação de ACs via GitHub Models — zero secrets) —', '— QA Agent (verificación de ACs via GitHub Models — zero secrets) —'),
-  update_qa_ask: t('  Activate? Uses GITHUB_TOKEN — no extra secrets needed. (Y/n): ', '  Ativar? Usa GITHUB_TOKEN — nenhum secret extra necessário. (S/n): ', '  ¿Activar? Usa GITHUB_TOKEN — sin secrets adicionales. (S/n): '),
+  update_qa_header: t('— QA Agent (AC verification via Gemini) —', '— QA Agent (verificação de ACs via Gemini) —', '— QA Agent (verificación de ACs via Gemini) —'),
+  update_qa_ask: t('  Activate? Needs a GEMINI_API_KEY repository secret (Google AI Studio). (Y/n): ', '  Ativar? Precisa do secret GEMINI_API_KEY no repositório (Google AI Studio). (S/n): ', '  ¿Activar? Necesita el secret GEMINI_API_KEY en el repositorio (Google AI Studio). (S/n): '),
   update_sentinel_header: t('— Sentinel (architecture-violation label → board automation) —', '— Sentinel (label architecture-violation → automação de board) —', '— Sentinel (label architecture-violation → automatización de board) —'),
   update_sentinel_ask: t("  Activate? CodeRabbit applies 'architecture-violation' label when violations are detected. (Y/n): ", "  Ativar? CodeRabbit aplica a label 'architecture-violation' quando detecta violações. (S/n): ", "  ¿Activar? CodeRabbit aplica la etiqueta 'architecture-violation' cuando detecta violaciones. (S/n): "),
   configuring_protection: t('[3/3] Configuring branch protection...', '[3/3] Configurando proteção de branch...', '[3/3] Configurando protección de rama...'),
@@ -206,6 +206,9 @@ const PDLC_LABELS = [
   { name: 'pr:in-review',           color: 'e4e669', description: 'PR awaiting code review' },
   { name: 'pr:approved',            color: '0e8a16', description: 'PR approved, ready for merge' },
   { name: 'architecture-violation', color: 'd93f0b', description: 'Invariant violation detected by CI' },
+  { name: 'review:passed',          color: '0e8a16', description: 'Review Verifier found nothing blocking' },
+  { name: 'review:needs-work',      color: 'd93f0b', description: 'Review Verifier found a blocking problem' },
+  { name: 'infra:review-broken',    color: 'F97316', description: 'Review Verifier failed to run — human review required' },
 ];
 
 const QA_LABELS = [
@@ -295,6 +298,21 @@ async function checkAndRefreshProjectScope() {
     console.log(`\n${green}✅ Token refreshed. Active scopes: ${scopesAfter.join(', ')}${reset}\n`);
   } else {
     console.log(`\n${green}✅ Token refreshed with 'project' scope.${reset}\n`);
+  }
+}
+
+// REVIEW.md (review policy) and the polisher subagent. Never overwrite the user's copies.
+function installReviewKit(sourceDir, targetDir) {
+  const reviewSrc  = path.join(sourceDir, 'templates', 'REVIEW.md');
+  const reviewDest = path.join(targetDir, 'REVIEW.md');
+  if (fs.existsSync(reviewSrc) && !fs.existsSync(reviewDest)) fs.copyFileSync(reviewSrc, reviewDest);
+
+  const polisherSrc  = path.join(sourceDir, 'adapters', 'claude-code', 'agents', 'polisher.md');
+  const polisherDir  = path.join(targetDir, '.claude', 'agents');
+  const polisherDest = path.join(polisherDir, 'polisher.md');
+  if (fs.existsSync(polisherSrc) && !fs.existsSync(polisherDest)) {
+    fs.mkdirSync(polisherDir, { recursive: true });
+    fs.copyFileSync(polisherSrc, polisherDest);
   }
 }
 
@@ -782,6 +800,7 @@ async function runFullSetup() {
   });
 
   installHook(sourceDir, targetDir);
+  installReviewKit(sourceDir, targetDir);
 
   copyAdapterFiles(agentChoice, sourceDir, targetDir);
 
@@ -851,6 +870,17 @@ function activateSentinel(paPath) {
   fs.writeFileSync(paPath, content, 'utf8');
 }
 
+// GitHub Models was retired on 2026-07-30. A qa-agent.yml that still calls it can
+// never pass, so --update replaces it with the Gemini template. Returns true if replaced.
+function migrateQaAgentToGemini(dir) {
+  const dest = path.join(dir, '.github', 'workflows', 'qa-agent.yml');
+  const src = path.join(sourceDir, 'templates', '.github', 'workflows', 'qa-agent.yml');
+  if (!fs.existsSync(dest) || !fs.existsSync(src)) return false;
+  if (!fs.readFileSync(dest, 'utf8').includes('models.github.ai')) return false;
+  fs.copyFileSync(src, dest);
+  return true;
+}
+
 async function runUpdate() {
   const contextPath = path.join(targetDir, '.agentic-pdlc', 'cli-context.json');
   if (!fs.existsSync(contextPath)) {
@@ -875,6 +905,15 @@ async function runUpdate() {
 
   console.log(`  ${state.qaAgent  ? green + '✅' : red + '❌'}  QA Agent — ${state.qaAgent  ? t('active (Variant B)','ativo (Variant B)','activo (Variant B)') : t('not active (Variant A)','não ativo (Variant A)','no activo (Variant A)')}${reset}`);
   console.log(`  ${state.sentinel ? green + '✅' : red + '❌'}  Sentinel — ${state.sentinel ? t('active','ativo','activo') : t('not configured','não configurado','no configurado')}${reset}`);
+
+  // Runs before the early return, so projects with everything configured are migrated too.
+  if (migrateQaAgentToGemini(targetDir)) {
+    console.log(`  ${green}${t(
+      '✅  qa-agent.yml replaced: GitHub Models was retired, it now uses Gemini (needs the GEMINI_API_KEY repository secret)',
+      '✅  qa-agent.yml substituído: o GitHub Models foi aposentado, agora usa o Gemini (precisa do secret GEMINI_API_KEY no repositório)',
+      '✅  qa-agent.yml reemplazado: GitHub Models fue retirado, ahora usa Gemini (necesita el secret GEMINI_API_KEY del repositorio)'
+    )}${reset}`);
+  }
 
   if (state.qaAgent && state.sentinel) {
     console.log(`\n${green}${i18n.update_all_ok}${reset}\n`);
@@ -906,9 +945,9 @@ async function runUpdate() {
       if (repo) createLabelsForRepo(QA_LABELS, repo);
       activateQaAgent(paPath);
       results.push(t(
-        '✅  QA Agent configured — Variant B activated (uses GITHUB_TOKEN, no extra secrets needed)',
-        '✅  QA Agent configurado — Variant B ativado (usa GITHUB_TOKEN, nenhum secret extra necessário)',
-        '✅  QA Agent configurado — Variant B activado (usa GITHUB_TOKEN, sin secrets adicionales)'
+        '✅  QA Agent configured — Variant B activated (needs the GEMINI_API_KEY repository secret)',
+        '✅  QA Agent configurado — Variant B ativado (precisa do secret GEMINI_API_KEY no repositório)',
+        '✅  QA Agent configurado — Variant B activado (necesita el secret GEMINI_API_KEY del repositorio)'
       ));
     } else {
       results.push(t('⏭  QA Agent — skipped', '⏭  QA Agent — pulado', '⏭  QA Agent — omitido'));
@@ -961,7 +1000,7 @@ function resolveMode(args) {
 }
 
 // Export for testing
-if (typeof module !== 'undefined') module.exports = { resolveMode, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
+if (typeof module !== 'undefined') module.exports = { resolveMode, installReviewKit, migrateQaAgentToGemini, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
 
 // ─── runLiteSetup ─────────────────────────────────────────────────────────────
 
@@ -995,6 +1034,7 @@ async function runLiteSetup() {
   console.log(`\n${yellow}${i18n.starting_setup}${reset}`);
 
   installHook(sourceDir, targetDir);
+  installReviewKit(sourceDir, targetDir);
 
   console.log(`\n${yellow}${i18n.scaffolding}${reset}`);
   scaffoldLiteTemplates(sourceDir, targetDir);

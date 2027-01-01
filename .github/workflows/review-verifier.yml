@@ -1,0 +1,179 @@
+name: Review Verifier
+
+# A reviewer that did not write the code. It runs on another vendor's model (Gemini) and
+# blocks only for the items listed under "Blocks the merge" in REVIEW.md.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+# One run per PR at a time; a newer commit cancels the older run, so labels match the latest head.
+concurrency:
+  # Events the job skips get their own group, so they never cancel a real review.
+  group: >-
+    review-verifier-${{ github.event.pull_request.number }}-${{
+    ((github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'edited') ||
+    ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'hotfix') ||
+    (github.event.action == 'edited' && github.event.changes.body != null && github.event.sender.type != 'Bot'))
+    && 'review' || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  pull-requests: write
+  issues: write
+  contents: read
+  statuses: write
+
+jobs:
+  verify:
+    name: Review Verifier
+    runs-on: ubuntu-latest
+    steps:
+      # Label events re-review only for `hotfix`; edits only when a person changed the body (bots like
+      # CodeRabbit edit it too). Any other event must not skip the job: a skipped job counts as a passing
+      # required check and would hide an earlier FAIL. It repeats the verdict of this head commit instead.
+      # The verdict lives in the commit status `review-verifier/verdict` of the head SHA, not in labels:
+      # labels carry no commit, so they could repeat an old PASS for a commit that was never reviewed.
+      - name: Repeat the verdict of this commit (event needs no new review)
+        id: gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          RELEVANT: ${{ ((github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'edited') || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'hotfix') || (github.event.action == 'edited' && github.event.changes.body != null && github.event.sender.type != 'Bot')) && 'true' || 'false' }}
+        run: |
+          if [ "$RELEVANT" = "true" ]; then
+            echo "review=true" >> "$GITHUB_OUTPUT"
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD}" -f state=pending -f context=review-verifier/verdict \
+              -f description="Review running" >/dev/null || echo "::warning::could not set pending status"
+            exit 0
+          fi
+          echo "review=false" >> "$GITHUB_OUTPUT"
+          # A review of this commit may still be queued or running: wait for its verdict (up to ~10 min).
+          # Missing or pending means "not decided yet", never PASS.
+          for i in $(seq 1 30); do
+            STATE=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD}/statuses" \
+              --jq '[.[] | select(.context == "review-verifier/verdict")][0].state // ""')
+            case "$STATE" in
+              success) echo "Verdict of ${HEAD}: PASS (or FAIL on a hotfix)"; exit 0 ;;
+              failure|error) echo "Verdict of ${HEAD}: FAIL or review broken"; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "No verdict for ${HEAD}. Push a commit or re-run the review."; exit 1
+
+      - uses: actions/checkout@v5.0.1
+        if: steps.gate.outputs.review == 'true'
+        with:
+          fetch-depth: 0
+
+      - name: Verify against REVIEW.md
+        if: steps.gate.outputs.review == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -e
+          label() { gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --method POST -f "labels[]=$1" >/dev/null || echo "::warning::could not add label $1"; }
+          say() { gh pr comment "$PR_NUMBER" --body "$1" || echo "::warning::could not comment: $1"; }
+          unlabel() { gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/$1" >/dev/null 2>&1 || true; }
+          # The verdict of this commit, read by runs of events that need no new review.
+          verdict() { gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD}" -f state="$1" -f context=review-verifier/verdict \
+            -f description="$2" >/dev/null || echo "::warning::could not set verdict status"; }
+          IS_HOTFIX=$(gh pr view "$PR_NUMBER" --json labels --jq '[.labels[].name] | any(. == "hotfix")')
+
+          if [ -f REVIEW.md ]; then
+            POLICY=$(cat REVIEW.md)
+          else
+            POLICY="Blocks the merge: bugs, security problems, acceptance criteria not covered, AGENTS.md invariant violations, missing tests for new behavior."
+            say "🤖 **Review Verifier:** REVIEW.md not found — using the default policy."
+          fi
+
+          DIFF=$(git diff "$BASE...$HEAD" | head -c 12000)
+          TRUNCATED=""
+          if [ "$(git diff "$BASE...$HEAD" | wc -c)" -gt 12000 ]; then TRUNCATED=" (diff truncated to 12000 characters)"; fi
+
+          PR_BODY=$(gh pr view "$PR_NUMBER" --json body --jq '.body // ""')
+          SPEC=""
+          for NUM in $(echo "$PR_BODY" | grep -oiE '(Closes?|Fixes?|Resolves?)\s+#[0-9]+' | grep -oE '[0-9]+' || true); do
+            SPEC="${SPEC}
+
+          --- Issue #${NUM} ---
+          $(gh issue view "$NUM" --json body --jq '.body // ""' 2>/dev/null || echo "")"
+          done
+          if [ -z "$SPEC" ]; then SPEC="No linked issue."; fi
+
+          PROMPT=$(printf '%s' "You are a code reviewer who did not write this change. Judge it only against the review policy below. Report a problem only if it belongs to the section \"Blocks the merge\". Ignore style, taste and anything listed under \"Does not count\".
+
+          REVIEW POLICY:
+          ${POLICY}
+
+          SPEC:
+          ${SPEC}
+
+          DIFF${TRUNCATED}:
+          ${DIFF}
+
+          Answer in plain text, no markdown code fences. Line 1: PASS or FAIL. Following lines: one finding per line as \"file:line — problem\", or \"none\"." | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')
+
+          unlabel review:passed; unlabel review:needs-work; unlabel infra:review-broken
+
+          if [ -z "$GEMINI_API_KEY" ]; then
+            label infra:review-broken
+            verdict error "GEMINI_API_KEY not set"
+            say "🤖 **Review Verifier:** the \`GEMINI_API_KEY\` secret is not set. Human review required."
+            exit 1
+          fi
+
+          printf '{"contents":[{"role":"user","parts":[{"text":%s}]}],"generationConfig":{"temperature":0}}' "$PROMPT" > /tmp/request.json
+          # Usual run: about 1 min. Gemini sometimes takes over 90 s, so each attempt may take up to
+          # 150 s; the worst case (three attempts and two waits) is about 8 min.
+          OK=false
+          for attempt in 1 2 3; do
+            STATUS=$(curl -s -o /tmp/response.json -w '%{http_code}' -X POST \
+              "https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent" \
+              -H "x-goog-api-key: ${GEMINI_API_KEY}" -H "Content-Type: application/json" \
+              --data-binary @/tmp/request.json --max-time 150) || STATUS=000
+            echo "Attempt $attempt: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then OK=true; break; fi
+            head -c 300 /tmp/response.json 2>/dev/null || true; echo
+            if [ $attempt -lt 3 ]; then sleep 20; fi
+          done
+
+          TEXT=""
+          if [ "$OK" = "true" ]; then
+            # One line on purpose: a multi-line python -c inside YAML is easy to misread.
+            TEXT=$(python3 -c 'import json; d=json.load(open("/tmp/response.json")); print("".join(x.get("text","") for x in d.get("candidates",[{}])[0].get("content",{}).get("parts",[])).strip())' 2>/dev/null) || TEXT=""
+            if [ -z "$TEXT" ]; then echo "could not parse response:"; head -c 300 /tmp/response.json || true; echo; fi
+          fi
+
+          if [ -z "$TEXT" ]; then
+            label infra:review-broken
+            verdict error "No answer from Gemini"
+            say "🤖 **Review Verifier:** could not get an answer from Gemini (${GEMINI_MODEL}). Human review required."
+            exit 1
+          fi
+
+          FIRST=$(echo "$TEXT" | grep -v '^```' | head -1 | tr '[:lower:]' '[:upper:]')
+          FINDINGS=$(echo "$TEXT" | grep -v '^```' | tail -n +2)
+
+          if echo "$FIRST" | grep -qw FAIL; then
+            label review:needs-work
+            if [ "$IS_HOTFIX" = "true" ]; then verdict success "FAIL on hotfix, not blocking"; else verdict failure "FAIL: see the PR comment"; fi
+            say "🤖 **Review Verifier:** FAIL${TRUNCATED}
+
+          ${FINDINGS}"
+            if [ "$IS_HOTFIX" = "true" ]; then echo "hotfix — findings reported, not blocking"; exit 0; fi
+            exit 1
+          elif echo "$FIRST" | grep -qw PASS; then
+            label review:passed
+            verdict success "PASS"
+            say "🤖 **Review Verifier:** PASS${TRUNCATED}"
+          else
+            label infra:review-broken
+            verdict error "Could not read the model's answer"
+            say "🤖 **Review Verifier:** could not read the model's answer. Human review required."
+            exit 1
+          fi

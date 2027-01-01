@@ -43,6 +43,7 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 6. Once PM selects an approach, write the complete spec into the issue body. Advance to `stage:approval`.
 7. Wait for PM to add `spec:approved`. Then implement the **minimum viable change** that satisfies the ACs.
 8. Run tests: `{{TEST_COMMAND}}`
+8a. **Polish**: before the PR, review the diff in a fresh context against `REVIEW.md` and apply only its "Necessary polish" items, in at most one `polish:` commit. In Claude Code, run the `polisher` subagent (`.claude/agents/polisher.md`); elsewhere, start a new session with no history of the build and give it the same instructions. Blocking problems go back to the build, not into the polish commit.
 9. Create a Pull Request with `Closes #N` in the body.
 
 ## Spec Format

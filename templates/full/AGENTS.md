@@ -43,6 +43,7 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 6. Implement the **minimum viable change** that satisfies the ACs — do not refactor beyond scope.
 7. Run tests: `{{TEST_COMMAND}}`
 8. Run typecheck (if applicable): `{{TYPECHECK_COMMAND}}`
+8a. **Polish**: before the PR, review the diff in a fresh context against `REVIEW.md` and apply only its "Necessary polish" items, in at most one `polish:` commit. In Claude Code, run the `polisher` subagent (`.claude/agents/polisher.md`); elsewhere, start a new session with no history of the build and give it the same instructions. Blocking problems go back to the build, not into the polish commit.
 9. Create a Pull Request with `Closes #N` in the body — automation moves the board.
 
 ## Spec Format
