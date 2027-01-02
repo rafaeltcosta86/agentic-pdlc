@@ -21,7 +21,7 @@ Always start from the current `main` HEAD. Never work over stale snapshots.
 ## Invariants / Non-negotiable business rules
 
 1. **Keep it Lightweight & Universal**: Never introduce complex scripts (Node, Python, Bash) if a simple Markdown instruction or standard GitHub Action step suffices. The framework must remain easy for solo developers to adopt regardless of their tech stack.
-2. **Template Purity**: Never remove `{{SCREAMING_SNAKE_CASE}}` placeholders from the files inside the `templates/` folder. They must remain intact for the Setup Mode replacement logic to work.
+2. **Template Purity**: Never remove `{{SCREAMING_SNAKE_CASE}}` placeholders from the files inside the `templates/` folder. They must remain intact for the Setup Mode replacement logic to work. Exception: a placeholder of retired configuration (for example `{{IMPLEMENTATION_AGENT}}` after Jules was removed) may be removed together with the setup logic that filled it.
 3. **No Placeholders in Root**: Conversely, files in the root (like `README.md` or `SETUP.md`) are for human readers on GitHub. Never leave unreplaced template variables in root documents.
 
 ## Mandatory Workflow

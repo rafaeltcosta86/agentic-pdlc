@@ -86,7 +86,7 @@ Format: *"Option X"* or *"Go with B"* or *"Approved — proceed with option X."*
 
 **Gate 2 — Tech Lead (Spec):**
 You add the `spec:approved` label to the issue after reviewing the technical spec in the body.
-`agent-trigger.yml` then moves the issue to `stage:development`, and the agent that wrote the spec implements it.
+`agent-trigger.yml` then moves the issue to `stage:development`. Nothing starts the implementation by itself: ask the same assistant that wrote the spec to implement the issue (for example, "implement #N").
 
 **Gate 3 — PM (PR), only when needed:**
 Agent reviewers (Review Verifier, QA Agent, CodeRabbit) run on every PR. `merge-gate.yml` asks for your `human-approved` label on the PR only when a linked issue is `risk:high` or the PR touches a `CODEOWNERS` path. Otherwise it turns on auto-merge, and the PR merges when the required checks pass.

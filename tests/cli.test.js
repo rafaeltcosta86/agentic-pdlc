@@ -311,6 +311,33 @@ describe('migrateQaAgentToGemini', () => {
     assert.equal(migrateQaAgentToGemini(target), false);
     assert.equal(fs.readFileSync(wf(target), 'utf8'), 'mine');
   });
+
+  it('leaves a Gemini qa-agent.yml alone even if a comment names GitHub Models', () => {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-migrate-'));
+    fs.mkdirSync(path.dirname(wf(target)), { recursive: true });
+    const content = '# migrated from models.github.ai\ncurl https://generativelanguage.googleapis.com/v1beta/models/x:generateContent';
+    fs.writeFileSync(wf(target), content);
+    assert.equal(migrateQaAgentToGemini(target), false);
+    assert.equal(fs.readFileSync(wf(target), 'utf8'), content);
+  });
+});
+
+describe('needsClaudeExtension', () => {
+  const { needsClaudeExtension } = require('../bin/cli.js');
+
+  it('is true when CLAUDE.md lacks the agentic-full marker', () => {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-ext-'));
+    fs.writeFileSync(path.join(target, 'CLAUDE.md'), '# lite rules');
+    assert.equal(needsClaudeExtension(target), true);
+  });
+
+  it('is false when CLAUDE.md already has the marker or does not exist', () => {
+    const withMarker = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-ext-'));
+    fs.writeFileSync(path.join(withMarker, 'CLAUDE.md'), '<!-- agentic-full -->\n# full');
+    assert.equal(needsClaudeExtension(withMarker), false);
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-ext-'));
+    assert.equal(needsClaudeExtension(empty), false);
+  });
 });
 
 describe('PDLC_LABELS', () => {

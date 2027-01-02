@@ -149,6 +149,8 @@ const i18n = {
   update_skipped: t('Skipped.', 'Pulado.', 'Omitido.'),
   update_qa_header: t('— QA Agent (AC verification via Gemini) —', '— QA Agent (verificação de ACs via Gemini) —', '— QA Agent (verificación de ACs via Gemini) —'),
   update_qa_ask: t('  Activate? Needs a GEMINI_API_KEY repository secret (Google AI Studio). (Y/n): ', '  Ativar? Precisa do secret GEMINI_API_KEY no repositório (Google AI Studio). (S/n): ', '  ¿Activar? Necesita el secret GEMINI_API_KEY en el repositorio (Google AI Studio). (S/n): '),
+  update_qa_configured: t('✅  QA Agent configured — Variant B activated (needs the GEMINI_API_KEY repository secret)', '✅  QA Agent configurado — Variant B ativado (precisa do secret GEMINI_API_KEY no repositório)', '✅  QA Agent configurado — Variant B activado (necesita el secret GEMINI_API_KEY del repositorio)'),
+  update_qa_migrated: t('✅  qa-agent.yml replaced: GitHub Models was retired, it now uses Gemini (needs the GEMINI_API_KEY repository secret)', '✅  qa-agent.yml substituído: o GitHub Models foi aposentado, agora usa o Gemini (precisa do secret GEMINI_API_KEY no repositório)', '✅  qa-agent.yml reemplazado: GitHub Models fue retirado, ahora usa Gemini (necesita el secret GEMINI_API_KEY del repositorio)'),
   update_sentinel_header: t('— Sentinel (architecture-violation label → board automation) —', '— Sentinel (label architecture-violation → automação de board) —', '— Sentinel (label architecture-violation → automatización de board) —'),
   update_sentinel_ask: t("  Activate? CodeRabbit applies 'architecture-violation' label when violations are detected. (Y/n): ", "  Ativar? CodeRabbit aplica a label 'architecture-violation' quando detecta violações. (S/n): ", "  ¿Activar? CodeRabbit aplica la etiqueta 'architecture-violation' cuando detecta violaciones. (S/n): "),
   configuring_protection: t('[3/3] Configuring branch protection...', '[3/3] Configurando proteção de branch...', '[3/3] Configurando protección de rama...'),
@@ -908,9 +910,18 @@ function migrateQaAgentToGemini(dir) {
   const dest = path.join(dir, '.github', 'workflows', 'qa-agent.yml');
   const src = path.join(sourceDir, 'templates', '.github', 'workflows', 'qa-agent.yml');
   if (!fs.existsSync(dest) || !fs.existsSync(src)) return false;
-  if (!fs.readFileSync(dest, 'utf8').includes('models.github.ai')) return false;
+  const current = fs.readFileSync(dest, 'utf8');
+  // Only the legacy implementation: it calls GitHub Models and not the Gemini API yet.
+  if (!current.includes('models.github.ai') || current.includes('generativelanguage.googleapis.com')) return false;
   fs.copyFileSync(src, dest);
   return true;
+}
+
+// True when the root CLAUDE.md exists but does not have the full agentic rulebook yet.
+function needsClaudeExtension(dir) {
+  const claudeMdPath = path.join(dir, 'CLAUDE.md');
+  if (!fs.existsSync(claudeMdPath)) return false;
+  return !fs.readFileSync(claudeMdPath, 'utf8').includes('<!-- agentic-full -->');
 }
 
 async function runUpdate() {
@@ -940,21 +951,19 @@ async function runUpdate() {
 
   // Runs before the early return, so projects with everything configured are migrated too.
   if (migrateQaAgentToGemini(targetDir)) {
-    console.log(`  ${green}${t(
-      '✅  qa-agent.yml replaced: GitHub Models was retired, it now uses Gemini (needs the GEMINI_API_KEY repository secret)',
-      '✅  qa-agent.yml substituído: o GitHub Models foi aposentado, agora usa o Gemini (precisa do secret GEMINI_API_KEY no repositório)',
-      '✅  qa-agent.yml reemplazado: GitHub Models fue retirado, ahora usa Gemini (necesita el secret GEMINI_API_KEY del repositorio)'
-    )}${reset}`);
+    console.log(`  ${green}${i18n.update_qa_migrated}${reset}`);
   }
 
-  if (state.qaAgent && state.sentinel) {
+  if (state.qaAgent && state.sentinel && !needsClaudeExtension(targetDir)) {
     console.log(`\n${green}${i18n.update_all_ok}${reset}\n`);
     rl.close();
     return;
   }
 
   console.log(`\n${cyan}${sep}${reset}`);
-  const configureAnswer = await askQuestion(i18n.update_ask_configure);
+  // With both agents active, only the CLAUDE.md extension is left, and it asks on its own.
+  const agentsMissing = !(state.qaAgent && state.sentinel);
+  const configureAnswer = agentsMissing ? await askQuestion(i18n.update_ask_configure) : 'y';
   const shouldConfigure = !['n', 'no', 'não', 'nao'].includes(configureAnswer.trim().toLowerCase());
 
   if (!shouldConfigure) {
@@ -976,11 +985,7 @@ async function runUpdate() {
     if (!['n', 'no', 'não', 'nao'].includes(answer)) {
       if (repo) createLabelsForRepo(QA_LABELS, repo);
       activateQaAgent(paPath);
-      results.push(t(
-        '✅  QA Agent configured — Variant B activated (needs the GEMINI_API_KEY repository secret)',
-        '✅  QA Agent configurado — Variant B ativado (precisa do secret GEMINI_API_KEY no repositório)',
-        '✅  QA Agent configurado — Variant B activado (necesita el secret GEMINI_API_KEY del repositorio)'
-      ));
+      results.push(i18n.update_qa_configured);
     } else {
       results.push(t('⏭  QA Agent — skipped', '⏭  QA Agent — pulado', '⏭  QA Agent — omitido'));
     }
@@ -1032,7 +1037,7 @@ function resolveMode(args) {
 }
 
 // Export for testing
-if (typeof module !== 'undefined') module.exports = { PDLC_LABELS, resolveMode, installReviewKit, migrateQaAgentToGemini, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
+if (typeof module !== 'undefined') module.exports = { PDLC_LABELS, resolveMode, installReviewKit, migrateQaAgentToGemini, needsClaudeExtension, setActionsVariable, scaffoldLiteTemplates, scaffoldFullTemplates, copyAdapterFiles, linkProjectToRepository };
 
 // ─── runLiteSetup ─────────────────────────────────────────────────────────────
 
