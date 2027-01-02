@@ -10,7 +10,7 @@ Estimated time: 2-3 hours (including GitHub Projects setup).
 - Target repository on GitHub (Public or GitHub Pro for branch protection)
 - `gh` CLI installed and authenticated
 - GitHub Projects enabled on your account/organization
-- An AI coding assistant that reads `AGENTS.md` (Claude Code, Cursor, Copilot, Gemini CLI, Codex…). The same agent that writes the spec implements it after `spec:approved`.
+- An AI coding assistant that reads `AGENTS.md` (Claude Code, Cursor, Copilot, Gemini CLI, Codex…). The same agent that writes the spec implements it: after you add `spec:approved`, ask it to implement the issue (nothing starts it automatically).
 
 ---
 
