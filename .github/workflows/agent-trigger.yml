@@ -104,6 +104,43 @@ jobs:
                    v: { singleSelectOptionId: process.env.STATUS_DEVELOPMENT } });
             console.log(`Issue #${number} → Development`);
 
+  recheck-stage-gate:
+    name: Re-run Stage Gate on linked PRs
+    # The Stage Gate runs only on PR events. When spec:approved arrives after the PR was opened,
+    # its failed check would stay red and block auto-merge, so re-run it here.
+    if: github.event.label.name == 'spec:approved'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Re-run failed Stage Gate checks
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { owner, repo } = context.repo;
+            const n = context.payload.issue.number;
+            const linked = new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+#${n}\\b`, 'i');
+            const prs = (await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 }))
+              .filter(pr => linked.test(pr.body || ''));
+            if (prs.length === 0) { console.log(`No open PR links #${n}.`); return; }
+            for (const pr of prs) {
+              if (pr.head.repo?.full_name !== `${owner}/${repo}`) {
+                console.log(`PR #${pr.number} comes from a fork; re-run its Stage Gate by hand.`);
+                continue;
+              }
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: 'pdlc-stage-gate.yml', head_sha: pr.head.sha, per_page: 20,
+              });
+              const run = data.workflow_runs[0];
+              if (!run) { console.log(`PR #${pr.number}: no Stage Gate run yet.`); continue; }
+              if (run.status !== 'completed') { console.log(`PR #${pr.number}: Stage Gate still running.`); continue; }
+              if (run.conclusion === 'success') { console.log(`PR #${pr.number}: Stage Gate already green.`); continue; }
+              await github.rest.actions.reRunWorkflow({ owner, repo, run_id: run.id });
+              console.log(`PR #${pr.number}: Stage Gate re-run (run ${run.id}).`);
+            }
+
   trigger-agent-on-violation:
     name: Flag architecture violation
     if: github.event.label.name == 'architecture-violation'
